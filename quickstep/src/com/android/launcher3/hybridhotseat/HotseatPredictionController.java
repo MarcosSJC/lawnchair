@@ -227,6 +227,10 @@ public class HotseatPredictionController implements DragController.DragListener,
     }
 
     private void fillGapsWithPrediction(boolean animate) {
+        // Fork: the dock only shows the apps the user chose; never fill gaps with suggestions.
+        if (true) {
+            return;
+        }
         if (mPauseFlags != 0) {
             return;
         }
@@ -328,11 +332,8 @@ public class HotseatPredictionController implements DragController.DragListener,
      * Sets or updates the predicted items
      */
     public void setPredictedItems(PredictedContainerInfo items) {
-        mPredictedItems = items.getContents();
-        if (mPredictedItems.isEmpty()) {
-            HotseatRestoreHelper.restoreBackup(mLauncher);
-        }
-        fillGapsWithPrediction();
+        // Fork: ignore dock suggestions entirely.
+        mPredictedItems = java.util.Collections.emptyList();
     }
 
     /**

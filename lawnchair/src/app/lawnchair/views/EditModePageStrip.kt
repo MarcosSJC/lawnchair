@@ -34,7 +34,9 @@ class EditModePageStrip @JvmOverloads constructor(
     private val showEducationTipRunnable = Runnable { showEducationTipIfNeeded() }
 
     init {
-        layoutManager = LinearLayoutManager(context, HORIZONTAL, false)
+        layoutManager = object : LinearLayoutManager(context, HORIZONTAL, false) {
+            override fun canScrollHorizontally(): Boolean = false
+        }
         overScrollMode = OVER_SCROLL_NEVER
         itemAnimator = DefaultItemAnimator().apply {
             moveDuration = 200
@@ -55,15 +57,15 @@ class EditModePageStrip @JvmOverloads constructor(
         bindWorkspace(workspace)
         if (duration <= 0) {
             applyVisibleState()
+            startTracking()
             return
         }
         val offset = stripSlideOffset()
         visibility = VISIBLE
+        startTracking()
         alpha = 0f
-        translationY = offset
         animate()
             .alpha(1f)
-            .translationY(0f)
             .setDuration(duration)
             .setInterpolator(Interpolators.DECELERATE_2)
             .start()
@@ -116,7 +118,6 @@ class EditModePageStrip @JvmOverloads constructor(
         val offset = stripSlideOffset()
         animate()
             .alpha(0f)
-            .translationY(offset)
             .setDuration(duration)
             .setInterpolator(Interpolators.ACCELERATE)
             .withEndAction { applyHiddenState() }
@@ -137,7 +138,6 @@ class EditModePageStrip @JvmOverloads constructor(
     private fun applyVisibleState() {
         visibility = VISIBLE
         alpha = 1f
-        translationY = 0f
     }
 
     private fun applyHiddenState() {
@@ -158,14 +158,69 @@ class EditModePageStrip @JvmOverloads constructor(
             PageItem(isDefault = i == defaultGroupIndex)
         } + PageItem(isDefault = false, isAdd = true)
         pageStripAdapter.setItems(items)
-        centerItems(items.size)
     }
 
-    private fun centerItems(count: Int) {
-        post {
-            val itemWidth = (68 * resources.displayMetrics.density).toInt()
-            val pad = maxOf(0, (width - count * itemWidth) / 2)
-            setPadding(pad, paddingTop, pad, paddingBottom)
+    private var dragging = false
+    private val loc = kotlin.IntArray(2)
+
+    private val tracker = object : Runnable {
+        override fun run() {
+            updatePositions()
+            if (visibility == VISIBLE) postOnAnimation(this)
+        }
+    }
+
+    private fun startTracking() {
+        removeCallbacks(tracker)
+        postOnAnimation(tracker)
+    }
+
+    private fun pageCenterX(ws: Workspace<*>, page: Int): Float? {
+        val v = ws.getChildAt(page) ?: return null
+        v.getLocationOnScreen(loc)
+        val w = v.width * v.scaleX * ws.scaleX
+        return loc[0] + w / 2f
+    }
+
+    /** Keeps each icon under its page, following the pages as they scroll. */
+    private fun updatePositions() {
+        val ws = workspace ?: return
+        if (dragging) return
+        val starts = ws.reorderablePageGroupStarts
+        if (starts.size() == 0) return
+        // Sit just below the pages.
+        val firstPage = ws.getChildAt(starts.get(0))
+        if (firstPage != null) {
+            firstPage.getLocationOnScreen(loc)
+            val pageBottom = loc[1] + firstPage.height * firstPage.scaleY * ws.scaleY
+            getLocationOnScreen(loc)
+            val layoutTop = loc[1] - translationY
+            translationY = pageBottom + 6 * resources.displayMetrics.density - layoutTop
+        }
+        getLocationOnScreen(loc)
+        val stripLeft = loc[0]
+        var last = 0f
+        var pitch = 0f
+        for (k in 0 until starts.size()) {
+            val c = pageCenterX(ws, starts.get(k)) ?: return
+            if (k > 0) pitch = c - last
+            last = c
+        }
+        if (pitch == 0f) {
+            val v = ws.getChildAt(starts.get(0))
+            pitch = (v?.width ?: 0) * (v?.scaleX ?: 1f) * ws.scaleX
+        }
+        for (n in 0 until childCount) {
+            val child = getChildAt(n)
+            val pos = getChildAdapterPosition(child)
+            if (pos == NO_POSITION) continue
+            val center = if (pos < starts.size()) {
+                pageCenterX(ws, starts.get(pos)) ?: continue
+            } else {
+                last + pitch
+            }
+            val base = child.left + child.width / 2f + stripLeft
+            child.translationX = center - base
         }
     }
 
@@ -244,6 +299,7 @@ class EditModePageStrip @JvmOverloads constructor(
             val itemView = viewHolder?.itemView ?: return
             when (actionState) {
                 ItemTouchHelper.ACTION_STATE_DRAG -> {
+                    dragging = true
                     dismissEducationTip()
                     itemView.animate()
                         .scaleX(1.05f)
@@ -253,7 +309,10 @@ class EditModePageStrip @JvmOverloads constructor(
                         .start()
                 }
 
-                else -> resetDragView(itemView)
+                else -> {
+                    dragging = false
+                    resetDragView(itemView)
+                }
             }
         }
 

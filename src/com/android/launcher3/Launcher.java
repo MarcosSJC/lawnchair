@@ -2110,7 +2110,34 @@ public class Launcher extends StatefulActivity<LauncherState>
                 break;
         }
         TestLogging.recordMotionEvent(TestProtocol.SEQUENCE_MAIN, "Touch event", ev);
+        forkDetectPinchIn(ev);
         return super.dispatchTouchEvent(ev);
+    }
+
+    // Fork: pinch in on the home screen opens edit mode. Observes every touch (does not consume),
+    // so widgets/icons under the fingers do not get in the way.
+    private float mForkPinchStartSpan = 0f;
+    private boolean mForkPinchDone = false;
+
+    private void forkDetectPinchIn(MotionEvent ev) {
+        int action = ev.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            mForkPinchStartSpan = 0f;
+            mForkPinchDone = false;
+            return;
+        }
+        if (mForkPinchDone || ev.getPointerCount() != 2) {
+            return;
+        }
+        float span = (float) Math.hypot(ev.getX(0) - ev.getX(1), ev.getY(0) - ev.getY(1));
+        if (action == MotionEvent.ACTION_POINTER_DOWN || mForkPinchStartSpan == 0f) {
+            mForkPinchStartSpan = span;
+        } else if (action == MotionEvent.ACTION_MOVE && span < mForkPinchStartSpan * 0.88f
+                && mForkPinchStartSpan - span > 60f * getResources().getDisplayMetrics().density / 3f
+                && isInState(NORMAL) && AbstractFloatingView.getTopOpenView(this) == null) {
+            mForkPinchDone = true;
+            mStateManager.goToState(EDIT_MODE);
+        }
     }
 
     @Override

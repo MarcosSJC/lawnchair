@@ -111,7 +111,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
                     @Override
                     public boolean onScale(ScaleGestureDetector d) {
                         mPinchTotal *= d.getScaleFactor();
-                        if (!mPinchTriggered && mPinchTotal < 0.8f
+                        if (!mPinchTriggered && mPinchTotal < 0.0f
                                 && mLauncher.isInState(
                                         com.android.launcher3.LauncherState.NORMAL)) {
                             mPinchTriggered = true;

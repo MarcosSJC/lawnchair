@@ -7,8 +7,7 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import android.view.ViewGroup
-import android.widget.ImageButton
-import android.widget.TextView
+import android.widget.ImageView
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -157,8 +156,17 @@ class EditModePageStrip @JvmOverloads constructor(
         val defaultGroupIndex = ws.defaultPageGroupIndex
         val items = (0 until starts.size()).map { i ->
             PageItem(isDefault = i == defaultGroupIndex)
-        }
+        } + PageItem(isDefault = false, isAdd = true)
         pageStripAdapter.setItems(items)
+        centerItems(items.size)
+    }
+
+    private fun centerItems(count: Int) {
+        post {
+            val itemWidth = (68 * resources.displayMetrics.density).toInt()
+            val pad = maxOf(0, (width - count * itemWidth) / 2)
+            setPadding(pad, paddingTop, pad, paddingBottom)
+        }
     }
 
     private fun moveGroup(from: Int, to: Int): Boolean {
@@ -182,6 +190,15 @@ class EditModePageStrip @JvmOverloads constructor(
         return true
     }
 
+    private fun addPage() {
+        val ws = workspace ?: return
+        val index = ws.addEmptyPageFromEditMode()
+        refreshItems()
+        if (index >= 0) {
+            ws.snapToPage(index)
+        }
+    }
+
     private fun resetDragView(view: View) {
         view.animate()
             .scaleX(1f)
@@ -198,6 +215,11 @@ class EditModePageStrip @JvmOverloads constructor(
         ) {
         override fun isLongPressDragEnabled(): Boolean = true
 
+        override fun getMovementFlags(recyclerView: RecyclerView, viewHolder: ViewHolder): Int {
+            if (pageStripAdapter.isAdd(viewHolder.bindingAdapterPosition)) return 0
+            return super.getMovementFlags(recyclerView, viewHolder)
+        }
+
         override fun onMove(
             recyclerView: RecyclerView,
             viewHolder: ViewHolder,
@@ -206,6 +228,9 @@ class EditModePageStrip @JvmOverloads constructor(
             val from = viewHolder.bindingAdapterPosition
             val to = target.bindingAdapterPosition
             if (from == NO_POSITION || to == NO_POSITION) {
+                return false
+            }
+            if (pageStripAdapter.isAdd(from) || pageStripAdapter.isAdd(to)) {
                 return false
             }
             return moveGroup(from, to)
@@ -258,6 +283,8 @@ class EditModePageStrip @JvmOverloads constructor(
             notifyItemRangeChanged(start, maxOf(from, to) - start + 1)
         }
 
+        fun isAdd(position: Int): Boolean = items.getOrNull(position)?.isAdd == true
+
         fun indexOfDefault(): Int = items.indexOfFirst { it.isDefault }
 
         fun updateDefaultHome(oldIndex: Int, newIndex: Int) {
@@ -279,29 +306,29 @@ class EditModePageStrip @JvmOverloads constructor(
 
         override fun onBindViewHolder(holder: PageStripViewHolder, position: Int) {
             val item = items[position]
-            holder.itemView.isSelected = item.isDefault
-            holder.title.text = if (item.isDefault) {
-                resources.getString(R.string.edit_mode_page_strip_default)
-            } else {
-                resources.getString(R.string.edit_mode_page_strip_page, position + 1)
+            val icon = holder.homeButton
+            if (item.isAdd) {
+                icon.setImageResource(R.drawable.ic_page_add)
+                icon.alpha = 0.6f
+                icon.contentDescription = resources.getString(R.string.workspace_new_page)
+                holder.itemView.setOnClickListener { addPage() }
+                return
             }
-            holder.homeButton.isSelected = item.isDefault
-            holder.homeButton.contentDescription = if (item.isDefault) {
+            icon.setImageResource(R.drawable.ic_page_home)
+            icon.alpha = if (item.isDefault) 1f else 0.4f
+            icon.contentDescription = if (item.isDefault) {
                 resources.getString(R.string.edit_mode_page_strip_home_selected)
             } else {
                 resources.getString(R.string.edit_mode_page_strip_set_home)
-            }
-            holder.homeButton.setOnClickListener {
-                val index = holder.bindingAdapterPosition
-                if (index != NO_POSITION) {
-                    setHomeGroup(index)
-                }
             }
             holder.itemView.setOnClickListener {
                 val ws = workspace ?: return@setOnClickListener
                 val starts = ws.reorderablePageGroupStarts
                 val index = holder.bindingAdapterPosition
                 if (index in 0 until starts.size()) {
+                    if (!items[index].isDefault) {
+                        setHomeGroup(index)
+                    }
                     ws.snapToPage(starts[index])
                 }
             }
@@ -311,11 +338,11 @@ class EditModePageStrip @JvmOverloads constructor(
     }
 
     private class PageStripViewHolder(itemView: View) : ViewHolder(itemView) {
-        val title: TextView = itemView.findViewById(R.id.page_strip_title)
-        val homeButton: ImageButton = itemView.findViewById(R.id.page_strip_home_button)
+        val homeButton: ImageView = itemView.findViewById(R.id.page_strip_home_button)
     }
 
     private data class PageItem(
         val isDefault: Boolean,
+        val isAdd: Boolean = false,
     )
 }

@@ -395,7 +395,10 @@ public class CellLayout extends ViewGroup {
     }
 
     public void enableHardwareLayer(boolean hasLayer) {
-        mShortcutsAndWidgets.setLayerType(hasLayer ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, sPaint);
+        // Fork: a hardware layer clips to the container bounds, which cuts widgets that draw
+        // past them (Margem off / overhang) while pages scroll, so skip the layer for those.
+        boolean useLayer = hasLayer && !mShortcutsAndWidgets.hasOverhangingWidget();
+        mShortcutsAndWidgets.setLayerType(useLayer ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, sPaint);
     }
 
     public boolean isHardwareLayerEnabled() {

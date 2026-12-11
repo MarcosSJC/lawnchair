@@ -169,8 +169,12 @@ public class StatusBarTouchController implements TouchController {
                 clearEventDispatcher();
             }
         } else if (ev.getActionMasked() == MotionEvent.ACTION_POINTER_DOWN) {
-            // Check!! should only set it only when threshold is not entered.
-            mDownEvents.put(pid, new PointF(ev.getX(idx), ev.getY(idx)));
+            // Fork: a second finger means pinch / multi-touch, not a pull down of the shade.
+            mCanIntercept = false;
+            if (Utilities.ATLEAST_CINNAMON_BUN) {
+                clearEventDispatcher();
+            }
+            return false;
         }
         if (!mCanIntercept) {
             if (Utilities.ATLEAST_CINNAMON_BUN) {

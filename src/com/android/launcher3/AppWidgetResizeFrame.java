@@ -92,6 +92,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     private CellLayout mCellLayout;
     private DragLayer mDragLayer;
     private ImageButton mReconfigureButton;
+    private android.widget.TextView mMarginButton;
 
     private final int mBackgroundPadding;
     private final int mTouchTargetWidth;
@@ -249,9 +250,99 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                 widget.getContentDescription()));
         ((DragLayer.LayoutParams) frame.getLayoutParams()).customPosition = true;
 
+        frame.addMarginToggle(launcher, widget);
         dl.addView(frame);
         frame.mIsOpen = true;
         frame.post(() -> frame.snapToWidget(false));
+    }
+
+    private void applyFreeInsets(Rect target) {
+        if (!(mWidgetView.getTag() instanceof com.android.launcher3.model.data.LauncherAppWidgetInfo)
+                || !(mWidgetView.getParent() instanceof ShortcutAndWidgetContainer container)) {
+            return;
+        }
+        final com.android.launcher3.model.data.LauncherAppWidgetInfo info =
+                (com.android.launcher3.model.data.LauncherAppWidgetInfo) mWidgetView.getTag();
+        Rect cell = new Rect();
+        container.getCellRectNoInsets(mWidgetView, cell);
+        Rect cont = new Rect();
+        mDragLayer.getViewRectRelativeToSelf(container, cont);
+        cell.offset(cont.left, cont.top);
+        // Fork: growing past the own cells may only use space that is really free, so two
+        // widgets can share the screen but never overlap.
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View o = container.getChildAt(i);
+            if (o == mWidgetView || o.getVisibility() == GONE) continue;
+            int ol = o.getLeft() + cont.left, ot = o.getTop() + cont.top;
+            int or = o.getRight() + cont.left, ob = o.getBottom() + cont.top;
+            boolean hOverlap = target.left < or && target.right > ol;
+            boolean vOverlap = target.top < ob && target.bottom > ot;
+            // Decide by position (centres), not by cell edges: the neighbour may already have
+            // grown into the cells of this widget.
+            boolean above = (ot + ob) < (cell.top + cell.bottom);
+            boolean left = (ol + or) < (cell.left + cell.right);
+            if (hOverlap) {
+                if (above) target.top = Math.max(target.top, ob);
+                else target.bottom = Math.min(target.bottom, ot);
+            } else if (vOverlap) {
+                if (left) target.left = Math.max(target.left, or);
+                else target.right = Math.min(target.right, ol);
+            }
+        }
+        // Keep the widget inside the page vertically so its handles stay reachable.
+        int padTop = (info.hasOptionFlag(
+                com.android.launcher3.model.data.LauncherAppWidgetInfo.OPTION_NO_MARGIN)
+                && container.getParent() instanceof CellLayout pcl) ? pcl.getPaddingTop() : 0;
+        target.top = Math.max(target.top, cont.top - padTop);
+        info.setInsetPx(com.android.launcher3.model.data.LauncherAppWidgetInfo.INSET_LEFT,
+                target.left - cell.left);
+        info.setInsetPx(com.android.launcher3.model.data.LauncherAppWidgetInfo.INSET_TOP,
+                target.top - cell.top);
+        info.setInsetPx(com.android.launcher3.model.data.LauncherAppWidgetInfo.INSET_RIGHT,
+                cell.right - target.right);
+        info.setInsetPx(com.android.launcher3.model.data.LauncherAppWidgetInfo.INSET_BOTTOM,
+                cell.bottom - target.bottom);
+        mLauncher.getModelWriter().updateItemInDatabase(info);
+        container.setupLp(mWidgetView);
+        mWidgetView.requestLayout();
+    }
+
+    /** Fork: adds the per-widget "Margem" toggle to the frame. */
+    private void addMarginToggle(Launcher launcher, LauncherAppWidgetHostView widget) {
+        if (!(widget.getTag() instanceof com.android.launcher3.model.data.LauncherAppWidgetInfo)
+                || !(getChildAt(0) instanceof android.widget.FrameLayout root)) {
+            return;
+        }
+        final com.android.launcher3.model.data.LauncherAppWidgetInfo info =
+                (com.android.launcher3.model.data.LauncherAppWidgetInfo) widget.getTag();
+        final android.widget.TextView btn = new android.widget.TextView(getContext());
+        final float d = getResources().getDisplayMetrics().density;
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0xCC202124);
+        bg.setCornerRadius(24 * d);
+        btn.setBackground(bg);
+        btn.setTextColor(0xFFFFFFFF);
+        btn.setTextSize(14);
+        btn.setPadding((int) (16 * d), (int) (8 * d), (int) (16 * d), (int) (8 * d));
+        Runnable refresh = () -> btn.setText(info.hasOptionFlag(
+                com.android.launcher3.model.data.LauncherAppWidgetInfo.OPTION_NO_MARGIN)
+                ? "Margem: desligada" : "Margem: ligada");
+        refresh.run();
+        btn.setOnClickListener(v -> {
+            info.options ^= com.android.launcher3.model.data.LauncherAppWidgetInfo.OPTION_NO_MARGIN;
+            launcher.getModelWriter().updateItemInDatabase(info);
+            refresh.run();
+            mCellLayout.getShortcutsAndWidgets().setupLp(widget);
+            widget.requestLayout();
+            mCellLayout.requestLayout();
+            post(() -> snapToWidget(false));
+        });
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER);
+        root.addView(btn, lp);
+        mMarginButton = btn;
     }
 
     private void setCornerRadiusFromWidget() {
@@ -290,7 +381,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         }
 
 
-        if (unlimited) {
+        if (true /* fork: always free sizing */ || unlimited) {
             mMinHSpan = 1;
             mMinVSpan = 1;
             mMaxHSpan = idp.numColumns;
@@ -502,8 +593,10 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         requestLayout();
     }
 
-    private static int getSpanIncrement(float deltaFrac) {
-        return Math.abs(deltaFrac) > RESIZE_THRESHOLD ? Math.round(deltaFrac) : 0;
+    private static int getSpanIncrement(float deltaFrac, boolean startSide) {
+        // Fork: span = cells needed to cover the dragged edge; the remainder becomes an inset.
+        // Start edges (left/top) move opposite to the end edges, so they round the other way.
+        return startSide ? (int) Math.floor(deltaFrac + 0.03f) : (int) Math.ceil(deltaFrac - 0.03f);
     }
 
     /**
@@ -511,6 +604,9 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
      * partial step towards it counts, so the last column stays reachable.
      */
     private int getHSpanIncrement(float deltaFrac) {
+        if (true) {
+            return getSpanIncrement(deltaFrac, mLeftBorderActive);
+        }
         if (mHorizontalEdgeReached) {
             if (mRightBorderActive && deltaFrac > EDGE_RESIZE_THRESHOLD) {
                 return Math.max(1, Math.round(deltaFrac));
@@ -519,7 +615,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                 return Math.min(-1, Math.round(deltaFrac));
             }
         }
-        return getSpanIncrement(deltaFrac);
+        return getSpanIncrement(deltaFrac, mLeftBorderActive);
     }
 
     /**
@@ -535,8 +631,18 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         float yThreshold = mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y;
 
         // LC-Note: Horizontal steps use the edge-aware increment, see getHSpanIncrement.
-        int hSpanInc = getHSpanIncrement((mDeltaX + mDeltaXAddOn) / xThreshold - mRunningHInc);
-        int vSpanInc = getSpanIncrement((mDeltaY + mDeltaYAddOn) / yThreshold - mRunningVInc);
+        // Fork: the frame sits on the inset widget, but spans are counted from the cell edges.
+        int dxEff = mDeltaX;
+        int dyEff = mDeltaY;
+        if (mWidgetView.getTag() instanceof LauncherAppWidgetInfo wi) {
+            if (mLeftBorderActive) dxEff += wi.getInsetPx(LauncherAppWidgetInfo.INSET_LEFT);
+            if (mRightBorderActive) dxEff -= wi.getInsetPx(LauncherAppWidgetInfo.INSET_RIGHT);
+            if (mTopBorderActive) dyEff += wi.getInsetPx(LauncherAppWidgetInfo.INSET_TOP);
+            if (mBottomBorderActive) dyEff -= wi.getInsetPx(LauncherAppWidgetInfo.INSET_BOTTOM);
+        }
+        int hSpanInc = getHSpanIncrement((dxEff + mDeltaXAddOn) / xThreshold - mRunningHInc);
+        int vSpanInc = getSpanIncrement((dyEff + mDeltaYAddOn) / yThreshold - mRunningVInc,
+                mTopBorderActive);
 
         if (!onDismiss && (hSpanInc == 0 && vSpanInc == 0)) return;
 
@@ -550,24 +656,49 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         int cellX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
         int cellY = lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY();
 
-        // For each border, we bound the resizing based on the minimum width, and the maximum
-        // expandability.
-        mTempRange1.set(cellX, spanX + cellX);
-        int hSpanDelta = mTempRange1.applyDeltaAndBound(mLeftBorderActive, mRightBorderActive,
-                hSpanInc, mMinHSpan, mMaxHSpan, mCellLayout.getCountX(), mTempRange2);
-        cellX = mTempRange2.start;
-        spanX = mTempRange2.size();
-        if (hSpanDelta != 0) {
-            mDirectionVector[0] = mLeftBorderActive ? -1 : 1;
-        }
+        // Fork: if the requested growth would run into another widget, take as many free
+        // cells as possible instead of nothing (the rest becomes an overhang inset).
+        final int baseCellX = cellX, baseCellY = cellY, baseSpanX = spanX, baseSpanY = spanY;
+        int hSpanDelta;
+        int vSpanDelta;
+        while (true) {
+            mDirectionVector[0] = 0;
+            mDirectionVector[1] = 0;
+            mTempRange1.set(baseCellX, baseSpanX + baseCellX);
+            hSpanDelta = mTempRange1.applyDeltaAndBound(mLeftBorderActive, mRightBorderActive,
+                    hSpanInc, mMinHSpan, mMaxHSpan, mCellLayout.getCountX(), mTempRange2);
+            cellX = mTempRange2.start;
+            spanX = mTempRange2.size();
+            if (hSpanDelta != 0) {
+                mDirectionVector[0] = mLeftBorderActive ? -1 : 1;
+            }
 
-        mTempRange1.set(cellY, spanY + cellY);
-        int vSpanDelta = mTempRange1.applyDeltaAndBound(mTopBorderActive, mBottomBorderActive,
-                vSpanInc, mMinVSpan, mMaxVSpan, mCellLayout.getCountY(), mTempRange2);
-        cellY = mTempRange2.start;
-        spanY = mTempRange2.size();
-        if (vSpanDelta != 0) {
-            mDirectionVector[1] = mTopBorderActive ? -1 : 1;
+            mTempRange1.set(baseCellY, baseSpanY + baseCellY);
+            vSpanDelta = mTempRange1.applyDeltaAndBound(mTopBorderActive, mBottomBorderActive,
+                    vSpanInc, mMinVSpan, mMaxVSpan, mCellLayout.getCountY(), mTempRange2);
+            cellY = mTempRange2.start;
+            spanY = mTempRange2.size();
+            if (vSpanDelta != 0) {
+                mDirectionVector[1] = mTopBorderActive ? -1 : 1;
+            }
+
+            boolean grows = spanX > baseSpanX || spanY > baseSpanY;
+            if (!grows || mCellLayout.isRegionVacant(cellX, cellY, spanX, spanY)) {
+                break;
+            }
+            if (spanY > baseSpanY && vSpanInc != 0) {
+                vSpanInc += vSpanInc > 0 ? -1 : 1;
+            } else if (spanX > baseSpanX && hSpanInc != 0) {
+                hSpanInc += hSpanInc > 0 ? -1 : 1;
+            } else {
+                break;
+            }
+            if (hSpanInc == 0 && vSpanInc == 0) {
+                hSpanDelta = 0;
+                vSpanDelta = 0;
+                cellX = baseCellX; cellY = baseCellY; spanX = baseSpanX; spanY = baseSpanY;
+                break;
+            }
         }
 
         if (!onDismiss && vSpanDelta == 0 && hSpanDelta == 0) return;
@@ -580,6 +711,14 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         } else {
             mLastDirectionVector[0] = mDirectionVector[0];
             mLastDirectionVector[1] = mDirectionVector[1];
+        }
+
+        // Fork: only take more cells when they are free; otherwise the overhang is stored as a
+        // negative inset instead of pushing neighbouring widgets around.
+        if ((spanX > lp.cellHSpan || spanY > lp.cellVSpan)
+                && !mCellLayout.isRegionVacant(cellX, cellY, spanX, spanY)) {
+            mWidgetView.requestLayout();
+            return;
         }
 
         // We don't want to evaluate resize if a widget was pending config activity and was already
@@ -630,6 +769,12 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         mDeltaY = 0;
         mHorizontalEdgeReached = false; // LC-Note: Reset along with the deltas.
 
+        // Fork: free-size resize. Remember where the user left the edges and store the
+        // difference to the covering cells as per-side insets.
+        final DragLayer.LayoutParams flp = (DragLayer.LayoutParams) getLayoutParams();
+        final Rect target = new Rect(flp.x + mBackgroundPadding, flp.y + mBackgroundPadding,
+                flp.x + flp.width - mBackgroundPadding, flp.y + flp.height - mBackgroundPadding);
+        applyFreeInsets(target);
         post(() -> snapToWidget(true));
     }
 
@@ -791,7 +936,14 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         int xFrame = (int) ev.getX() - getLeft();
         int yFrame = (int) ev.getY() - getTop();
         mReconfigureButton.getHitRect(sTmpRect);
-        return sTmpRect.contains(xFrame, yFrame);
+        if (mReconfigureButton.getVisibility() == VISIBLE && sTmpRect.contains(xFrame, yFrame)) {
+            return true;
+        }
+        if (mMarginButton != null) {
+            mMarginButton.getHitRect(sTmpRect);
+            return sTmpRect.contains(xFrame, yFrame);
+        }
+        return false;
     }
 
     @Override

@@ -883,7 +883,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             int screenId = mScreenOrder.get(pageIndex);
             CellLayout screen = mWorkspaceScreens.get(screenId);
             if (screen == null || screen.getShortcutsAndWidgets().getChildCount() != 0
-                    || screen.isDropPending()) {
+                    || screen.isDropPending() || mUserAddedPages.contains(screenId)) {
                 // Final screen doesn't exist or it isn't empty or there's a pending drop
                 return;
             }
@@ -972,6 +972,24 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (onComplete != null) {
             onComplete.run();
         }
+    }
+
+    /** Fork: pages added with "+" in edit mode; kept even while empty. */
+    private final java.util.HashSet<Integer> mUserAddedPages = new java.util.HashSet<>();
+
+    /**
+     * Fork: adds a real empty page at the end (from the edit mode "+" button).
+     * Returns its page index, or -1 if it could not be added.
+     */
+    public int addEmptyPageFromEditMode() {
+        addExtraEmptyScreens();
+        IntSet ids = commitExtraEmptyScreens();
+        if (ids.isEmpty()) {
+            return -1;
+        }
+        int screenId = ids.getArray().get(0);
+        mUserAddedPages.add(screenId);
+        return mScreenOrder.indexOf(screenId);
     }
 
     public boolean hasExtraEmptyScreens() {
@@ -1223,6 +1241,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (isTrackpadMultiFingerSwipe(ev)) {
             return false;
         }
+        if (mLauncher.isInState(EDIT_MODE)) {
+            // Fork: in edit mode the pages are only for navigating; icons and widgets must not
+            // receive touches.
+            boolean r = super.onInterceptTouchEvent(ev);
+            return ev.getActionMasked() == MotionEvent.ACTION_DOWN || r;
+        }
         return super.onInterceptTouchEvent(ev);
     }
 
@@ -1322,7 +1346,25 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (isTrackpadMultiFingerSwipe(ev)) {
             return false;
         }
-        return super.onTouchEvent(ev);
+        boolean wasDragged = isHandlingTouch();
+        boolean result = super.onTouchEvent(ev);
+        if (mLauncher.isInState(EDIT_MODE)
+                && ev.getActionMasked() == MotionEvent.ACTION_UP && !wasDragged
+                && Math.abs(ev.getX() - mXDown) < mTouchSlop
+                && Math.abs(ev.getY() - mYDown) < mTouchSlop) {
+            // Fork: a tap on a page brings it to the center.
+            float x = ev.getX() + getScrollX();
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (x >= child.getLeft() && x <= child.getRight()) {
+                    if (i != getNextPage()) {
+                        snapToPage(i);
+                    }
+                    break;
+                }
+            }
+        }
+        return result;
     }
 
     @Override
@@ -1431,6 +1473,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         if (absDeltaX > mTouchSlop || absDeltaY > mTouchSlop) {
             cancelCurrentPageLongPress();
+        }
+
+        if (mLauncher.isInState(EDIT_MODE)) {
+            // Fork: in edit mode any horizontal-ish drag scrolls pages, without damping.
+            super.determineScrollingStart(ev);
+            return;
         }
 
         if (theta > MAX_SWIPE_ANGLE) {

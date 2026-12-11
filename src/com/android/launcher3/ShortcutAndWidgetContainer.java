@@ -88,9 +88,12 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         boolean mAllowWidgetOverlap = PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getAllowWidgetOverlap());
-        setClipChildren(!mAllowWidgetOverlap);
-        setClipToPadding(!mAllowWidgetOverlap);
-        setClipToOutline(!mAllowWidgetOverlap);
+        // Fork: attaching (e.g. when a page scrolls in) must not re-enable clipping for pages that
+        // hold edge-to-edge or overhanging widgets, otherwise their top/edges flash clipped.
+        boolean clip = !mAllowWidgetOverlap && !hasOverhangingWidget();
+        setClipChildren(clip);
+        setClipToPadding(clip);
+        setClipToOutline(clip);
     }
 
     public void setCellDimensions(int cellWidth, int cellHeight, int countX, int countY,
@@ -150,10 +153,111 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             DeviceProfile profile = mActivity.getDeviceProfile();
             final PointF appWidgetScale = profile.getAppWidgetScale((ItemInfo) child.getTag());
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    appWidgetScale.x, appWidgetScale.y, mBorderSpace, profile.widgetPadding);
+                    appWidgetScale.x, appWidgetScale.y, mBorderSpace,
+                    isNoMargin(child) ? new Rect() : profile.widgetPadding);
+            applyWidgetAdjust(child, lp, true);
         } else {
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
                     mBorderSpace);
+        }
+    }
+
+    /** Fork: true if a widget draws outside this container (edge-to-edge or negative inset). */
+    public boolean hasOverhangingWidget() {
+        for (int i = 0; i < getChildCount(); i++) {
+            View c = getChildAt(i);
+            if (isNoMargin(c)) return true;
+            if (c.getTag() instanceof com.android.launcher3.model.data.LauncherAppWidgetInfo w) {
+                for (int side = 0; side < 4; side++) {
+                    if (w.getInsetPx(side) < 0) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNoMargin(View child) {
+        return child.getTag() instanceof com.android.launcher3.model.data.LauncherAppWidgetInfo w
+                && w.hasOptionFlag(com.android.launcher3.model.data.LauncherAppWidgetInfo
+                        .OPTION_NO_MARGIN);
+    }
+
+    /** Fork: extends a "no margin" widget over the page padding when it touches a side. */
+    /** Fork: the widget's full cell rect (no fine-resize insets), in this container's coords. */
+    public void getCellRectNoInsets(View child, Rect out) {
+        CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+        DeviceProfile profile = mActivity.getDeviceProfile();
+        final PointF sc = profile.getAppWidgetScale((ItemInfo) child.getTag());
+        lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
+                sc.x, sc.y, mBorderSpace, isNoMargin(child) ? new Rect() : profile.widgetPadding);
+        applyWidgetAdjust(child, lp, false);
+        out.set(lp.x, lp.y, lp.x + lp.width, lp.y + lp.height);
+        setupLp(child);
+    }
+
+    private void applyWidgetAdjust(View child, CellLayoutLayoutParams lp, boolean withInsets) {
+        applyNoMarginBleed(child, lp);
+        if (withInsets && child.getTag()
+                instanceof com.android.launcher3.model.data.LauncherAppWidgetInfo w) {
+            int l = w.getInsetPx(0), t = w.getInsetPx(1), r = w.getInsetPx(2), b = w.getInsetPx(3);
+            if (l < 0 || t < 0 || r < 0 || b < 0) {
+                setClipChildren(false);
+                setClipToPadding(false);
+                setClipToOutline(false);
+            }
+            lp.x += l;
+            lp.y += t;
+            lp.width = Math.max(1, lp.width - l - r);
+            lp.height = Math.max(1, lp.height - t - b);
+            // Never let a widget start above the top of the page (status bar area): its top
+            // handle would become unreachable. (Margem-off widgets may use the page padding.)
+            int minY = (isNoMargin(child) && getParent() instanceof CellLayout c2)
+                    ? -c2.getPaddingTop() : 0;
+            if (lp.y < minY) {
+                lp.height = Math.max(1, lp.height - (minY - lp.y));
+                lp.y = minY;
+            }
+        }
+    }
+
+    private void applyNoMarginBleed(View child, CellLayoutLayoutParams lp) {
+        if (!isNoMargin(child) || mContainerType != WORKSPACE
+                || !(getParent() instanceof CellLayout cl)) {
+            return;
+        }
+        // Fork: bleeding widgets need an unclipped container.
+        setClipChildren(false);
+        setClipToPadding(false);
+        setClipToOutline(false);
+        int padL = cl.getPaddingLeft() + (cl.getParent() instanceof View v ? v.getPaddingLeft() : 0);
+        int padR = cl.getPaddingRight() + (cl.getParent() instanceof View v ? v.getPaddingRight() : 0);
+        int cellX = lp.getCellX();
+        if (cellX == 0) {
+            lp.x -= padL;
+            lp.width += padL;
+        }
+        if (cellX + lp.cellHSpan >= mCountX) {
+            lp.width += padR;
+        }
+        // Fork: also bleed vertically over the page's own top/bottom padding.
+        int cellY = lp.getCellY();
+        if (cellY == 0) {
+            lp.y -= cl.getPaddingTop();
+            lp.height += cl.getPaddingTop();
+        }
+        if (cellY + lp.cellVSpan >= mCountY) {
+            int extra = cl.getPaddingBottom();
+            // Also use the empty strip between the page and the hotseat. Uses layout
+            // coordinates (not window/screen ones) so page swipes can't change the result.
+            if (mActivity instanceof Launcher launcher && launcher.getHotseat() != null
+                    && getHeight() > 0 && cl.getParent() instanceof View ws
+                    && ws.getParent() == launcher.getHotseat().getParent()) {
+                int contBottom = ws.getTop() + cl.getTop() + getTop() + getHeight();
+                int gap = launcher.getHotseat().getTop() - contBottom
+                        - Math.round(4 * getResources().getDisplayMetrics().density);
+                extra = Math.max(extra, gap);
+            }
+            lp.height += extra;
         }
     }
 
@@ -175,7 +279,9 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         if (child instanceof NavigableAppWidgetHostView) {
             final PointF appWidgetScale = dp.getAppWidgetScale((ItemInfo) child.getTag());
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
-                    appWidgetScale.x, appWidgetScale.y, mBorderSpace, dp.widgetPadding);
+                    appWidgetScale.x, appWidgetScale.y, mBorderSpace,
+                    isNoMargin(child) ? new Rect() : dp.widgetPadding);
+            applyWidgetAdjust(child, lp, true);
         } else if (isChildQsb(child)) {
             lp.setup(mCellWidth, mCellHeight, invertLayoutHorizontally(), mCountX, mCountY,
                     mBorderSpace);

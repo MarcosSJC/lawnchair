@@ -40,6 +40,10 @@ class VerticalSwipeTouchController(
     private var maxPointerCount = 0
     private var triggered = false
 
+    // Fork: two fingers moving towards/away from each other is a pinch, not a two-finger swipe.
+    private var initialSpan = 0f
+    private var isPinch = false
+
     // LC: a touch that starts on a paged dock belongs to the pager while it is mostly horizontal.
     private val touchSlop = ViewConfiguration.get(launcher).scaledTouchSlop
     private var downOnPagedDock = false
@@ -82,6 +86,10 @@ class VerticalSwipeTouchController(
         if (noIntercept) {
             return false
         }
+        if (detectPinch(ev)) {
+            noIntercept = true
+            return false
+        }
         pointerCount = ev.pointerCount
         maxPointerCount = maxOf(maxPointerCount, pointerCount)
         val effectivePointerCount = if (maxPointerCount >= 2) 2 else pointerCount
@@ -90,7 +98,28 @@ class VerticalSwipeTouchController(
         return detector.isDraggingOrSettling
     }
 
+    private fun spanOf(ev: MotionEvent): Float =
+        Math.hypot((ev.getX(0) - ev.getX(1)).toDouble(), (ev.getY(0) - ev.getY(1)).toDouble()).toFloat()
+
+    /** True once two fingers have clearly moved towards or away from each other. */
+    private fun detectPinch(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            isPinch = false
+            initialSpan = 0f
+        }
+        if (ev.pointerCount < 2) return isPinch
+        if (ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN || initialSpan == 0f) {
+            initialSpan = spanOf(ev)
+        } else if (kotlin.math.abs(spanOf(ev) - initialSpan) > touchSlop * 1.5f) {
+            isPinch = true
+        }
+        return isPinch
+    }
+
     override fun onControllerTouchEvent(ev: MotionEvent): Boolean {
+        if (detectPinch(ev)) {
+            return false
+        }
         // We don't need to check when the pointer count changes during a swipe
         pointerCount = ev.pointerCount
         maxPointerCount = maxOf(maxPointerCount, pointerCount)

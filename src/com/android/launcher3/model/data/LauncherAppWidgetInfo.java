@@ -45,6 +45,36 @@ import com.android.launcher3.widget.LauncherAppWidgetProviderInfo;
 public class LauncherAppWidgetInfo extends ItemInfo {
 
     public static final int OPTION_SEARCH_WIDGET = 1;
+    /** Fork: widget draws edge to edge (no grid/workspace padding). */
+    public static final int OPTION_NO_MARGIN = 2;
+    /** Fork: per-side shrink in dp (0..127), 7 bits each, from bit 3: left, top, right, bottom. */
+    public static final int INSET_LEFT = 0, INSET_TOP = 1, INSET_RIGHT = 2, INSET_BOTTOM = 3;
+
+    /** Bit 2 marks the v2 format: per side 1 sign bit (1 = extends past the cells) + 6 bits x 6 px. */
+    private static final int V2_FLAG = 4;
+
+    /** Signed inset in px: positive shrinks the widget, negative extends it past its cells. */
+    public int getInsetPx(int side) {
+        int raw = (options >>> (3 + 7 * side)) & 0x7F;
+        if ((options & V2_FLAG) == 0) {
+            return raw * 3; // legacy: 3 px units, unsigned
+        }
+        int mag = (raw & 0x3F) * 6;
+        return (raw & 0x40) != 0 ? -mag : mag;
+    }
+
+    public void setInsetPx(int side, int px) {
+        int[] all = new int[4];
+        for (int i = 0; i < 4; i++) all[i] = getInsetPx(i);
+        all[side] = px;
+        options |= V2_FLAG;
+        for (int i = 0; i < 4; i++) {
+            int mag = Math.min(63, Math.round(Math.abs(all[i]) / 6f));
+            int raw = mag | (all[i] < 0 && mag > 0 ? 0x40 : 0);
+            int shift = 3 + 7 * i;
+            options = (options & ~(0x7F << shift)) | (raw << shift);
+        }
+    }
 
 
     public static final int RESTORE_COMPLETED = 0;

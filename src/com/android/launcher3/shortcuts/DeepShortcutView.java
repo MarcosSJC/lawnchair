@@ -145,7 +145,8 @@ public class DeepShortcutView extends FrameLayout implements BubbleTextHolder {
         mInfo = info;
         mDetail = detail;
         mBubbleText.applyFromWorkspaceItem(info);
-        mIconView.setBackground(mBubbleText.getIcon());
+        // Fork: app shortcuts use the same flat icon style as the rest of the menu.
+        mIconView.setBackgroundResource(R.drawable.ic_fork_shortcut);
 
         // Use the long label as long as it exists and fits.
         CharSequence longLabel = mDetail.getLongLabel();

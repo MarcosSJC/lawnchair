@@ -567,4 +567,5 @@
     <!-- label for arch shape option in customization picker -->
     <string name="arch_shape_title">Arch</string>
     <string name="fork_select">Selecionar</string>
+    <string name="fork_add_to_folder">Adicionar à pasta</string>
 </resources>

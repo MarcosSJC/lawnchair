@@ -22,6 +22,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.dp
+import app.lawnchair.ForkDrawerActions
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.override.CustomizeAppDialog
 import app.lawnchair.preferences2.PreferenceManager2
@@ -82,6 +83,16 @@ class LawnchairShortcut {
                                 AppDrawerAppListToFolder(folderId),
                             ),
                         )
+                        true
+                    },
+                    // Fork: delete the drawer folder right here.
+                    OptionsPopupView.OptionItem(
+                        launcher,
+                        R.string.remove_drop_target_label,
+                        R.drawable.ic_remove_no_shadow,
+                        StatsLogManager.LauncherEvent.IGNORE,
+                    ) {
+                        ForkDrawerActions.confirmDeleteFolder(launcher, folderId, folderIcon.mInfo.title)
                         true
                     },
                 ),

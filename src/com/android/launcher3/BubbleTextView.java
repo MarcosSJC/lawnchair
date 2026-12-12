@@ -643,6 +643,11 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             } else {
                 setText(label);
             }
+            // Fork: drawer rows are recycled and have a fixed size, so a new name alone would not
+            // measure again and would keep the previous app's text size.
+            if (forkInDrawer()) {
+                requestLayout();
+            }
         }
         if (info.contentDescription != null) {
             setContentDescription(info.isDisabled()
@@ -935,7 +940,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
     /** Fork: the check circle shown while selecting several icons. */
     protected void drawForkMark(Canvas canvas) {
         if ((mDisplay == DISPLAY_WORKSPACE || mDisplay == DISPLAY_ALL_APPS
-                || mDisplay == DISPLAY_FOLDER) && getTag() instanceof ItemInfo forkInfo
+                || mDisplay == DISPLAY_FOLDER || mDisplay == DISPLAY_DRAWER_FOLDER)
+                && getTag() instanceof ItemInfo forkInfo
                 && mActivity instanceof com.android.launcher3.Launcher forkLauncher) {
             forkLauncher.getForkSelection().drawMark(canvas, this, forkInfo);
         }
@@ -1107,12 +1113,41 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         return getLineHeight();
     }
 
+    /** Fork: the long-name setting applies on the home screen and in the app drawer alike. */
+    private boolean forkUsesLabelMode() {
+        return mDisplay == DISPLAY_WORKSPACE || mDisplay == DISPLAY_FOLDER || forkInDrawer();
+    }
+
+    private boolean forkInDrawer() {
+        return mDisplay == DISPLAY_ALL_APPS || mDisplay == DISPLAY_PREDICTION_ROW
+                || mDisplay == DISPLAY_DRAWER_FOLDER;
+    }
+
+    /** The widest piece of a name that the line breaker cannot split. */
+    private String forkLongestPart(String name) {
+        String longest = "";
+        float width = 0;
+        for (String part : name.split("\\s+|\u200B|(?<=[.\\-])")) {
+            float w = mForkPaint.measureText(part);
+            if (w > width) {
+                width = w;
+                longest = part;
+            }
+        }
+        return longest;
+    }
+
     private void forkApplyLabelMode(int widthMeasureSpec) {
         int mode = PreferenceCacheExtensionsKt.firstCached(pref2.getHomeLabelMode());
         CharSequence text = getText();
 
         // Two lines.
         if (mode == 1) {
+            // Rebinding can put the view back on one line, so check the view and not only the flag.
+            if (mForkTwoLinesApplied && getMaxLines() != 2) {
+                setSingleLine(false);
+                setMaxLines(2);
+            }
             if (!mForkTwoLinesApplied) {
                 mForkTwoLinesApplied = true;
                 setSingleLine(false);
@@ -1132,6 +1167,15 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             setCompoundDrawablePadding(mForkOrigDrawablePadding);
         }
 
+        // The home screen gives the label the whole cell width (see ShortcutAndWidgetContainer);
+        // do the same in the drawer, or long words end up much smaller there.
+        if (mode != 0 && forkInDrawer()) {
+            int side = Math.round(2 * getResources().getDisplayMetrics().density);
+            if (getPaddingLeft() != side || getPaddingRight() != side) {
+                setPadding(side, getPaddingTop(), side, getPaddingBottom());
+            }
+        }
+
         // Shrink to fit (only names that do not fit get smaller, bolder and tighter).
         float cur = getTextSize();
         if (mForkBaseTextSize == 0f || (Math.abs(cur - mForkAppliedTextSize) > 0.5f)) {
@@ -1149,18 +1193,23 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
             // so words are never split in the middle.
             String fitText = text.toString();
             if (mode == 1) {
-                String longest = "";
-                for (String word : fitText.split("\\s+")) {
-                    if (word.length() > longest.length()) {
-                        longest = word;
+                // A word too long for the line may break where it reads naturally
+                // (Flightradar|24, My|App) before the letters are made any smaller.
+                if (mForkPaint.measureText(forkLongestPart(fitText)) > avail) {
+                    String breakable = fitText.replaceAll(
+                            "(?<=\\p{L})(?=\\d)|(?<=\\p{Ll})(?=\\p{Lu})", "\u200B");
+                    if (!breakable.equals(fitText)) {
+                        fitText = breakable;
+                        setText(breakable);
                     }
                 }
-                fitText = longest;
+                fitText = forkLongestPart(fitText);
             }
             float w = mForkPaint.measureText(fitText);
             if (avail > 0 && w > avail) {
                 shrink = true;
-                target = Math.max(mForkBaseTextSize * 0.8f, mForkBaseTextSize * avail / w);
+                target = Math.max(mForkBaseTextSize * (mode == 1 ? 0.85f : 0.7f),
+                        mForkBaseTextSize * avail / w * 0.98f);
             }
         }
         if (Math.abs(target - cur) > 0.5f) {
@@ -1171,7 +1220,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        if (mDisplay == DISPLAY_WORKSPACE || mDisplay == DISPLAY_FOLDER) {
+        if (forkUsesLabelMode()) {
             forkApplyLabelMode(widthMeasureSpec);
         }
         int height = MeasureSpec.getSize(heightMeasureSpec);

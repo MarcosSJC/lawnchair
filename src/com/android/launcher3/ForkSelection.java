@@ -5,19 +5,30 @@ import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICA
 import static com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT;
 
 import android.app.AlertDialog;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.LauncherActivityInfo;
+import android.content.pm.LauncherApps;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.dragndrop.DragLayer;
+import com.android.launcher3.folder.Folder;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.model.data.AppInfo;
 import com.android.launcher3.model.data.ItemInfo;
@@ -25,17 +36,20 @@ import com.android.launcher3.model.data.PrivateSpaceInstallAppButtonInfo;
 import com.android.launcher3.model.data.WorkspaceItemInfo;
 import com.android.launcher3.pm.UserCache;
 import com.android.launcher3.popup.SystemShortcut;
+import com.android.launcher3.util.Themes;
+import com.android.launcher3.views.BaseDragLayer;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 
-import app.lawnchair.ForkHideApps;
+import app.lawnchair.ForkDrawerActions;
 
 /**
  * Fork: selecting several icons at once. On the home screen they can be moved together, put in a
- * folder or removed; in the app drawer they can be added to home, put in a home folder or hidden.
+ * folder or removed; in the app drawer they can be added to home, put in a drawer folder or hidden.
  */
 public class ForkSelection {
 
@@ -53,8 +67,37 @@ public class ForkSelection {
 
         @Override
         public void onClick(View v) {
+            // Selected from an open drawer folder: keep the folder open and select inside it.
+            Folder folder = drawerFolderOf(mOriginalView);
+            if (folder != null) {
+                AbstractFloatingView.closeOpenViews(mTarget, true,
+                        AbstractFloatingView.TYPE_ACTION_POPUP);
+                mTarget.getForkSelection().startInFolder(folder, mItemInfo);
+                return;
+            }
             AbstractFloatingView.closeAllOpenViews(mTarget);
             mTarget.getForkSelection().start(mItemInfo);
+        }
+    }
+
+    /** "Add to folder" entry of the drawer long-press menu. */
+    public static final SystemShortcut.Factory<Launcher> ADD_TO_FOLDER =
+            (launcher, info, view) -> view instanceof BubbleTextView
+                    && launcher.isInState(LauncherState.ALL_APPS)
+                    && canSelectDrawer(launcher, info)
+                    ? new AddToFolderShortcut(launcher, info, view) : null;
+
+    private static class AddToFolderShortcut extends SystemShortcut<Launcher> {
+        AddToFolderShortcut(Launcher launcher, ItemInfo info, View view) {
+            super(R.drawable.ic_fork_add_to_folder, R.string.fork_add_to_folder,
+                    launcher, info, view);
+        }
+
+        @Override
+        public void onClick(View v) {
+            AbstractFloatingView.closeAllOpenViews(mTarget);
+            ForkDrawerActions.pickFolder(mTarget,
+                    Collections.singletonList(key((com.android.launcher3.model.data.AppInfo) mItemInfo)));
         }
     }
 
@@ -72,8 +115,56 @@ public class ForkSelection {
     private final LinkedHashMap<String, AppInfo> mApps = new LinkedHashMap<>();
     private boolean mActive;
     private boolean mDrawer;
+    /** Drawer folder the marked apps will go to, or NO_ID for a plain drawer selection. */
+    private int mAddToFolder = ItemInfo.NO_ID;
     private View mBar;
+    private LinearLayout mActions;
     private TextView mCount;
+    /** Open drawer folder being selected from, or null. */
+    private Folder mFolder;
+
+    private static Folder drawerFolderOf(View view) {
+        for (Object parent = view; parent instanceof View child; parent = child.getParent()) {
+            if (child instanceof Folder folder) {
+                return folder.isInAppDrawer() ? folder : null;
+            }
+        }
+        return null;
+    }
+
+    private void startInFolder(Folder folder, ItemInfo first) {
+        end();
+        if (!(first instanceof AppInfo app)) return;
+        mActive = true;
+        mDrawer = true;
+        mFolder = folder;
+        mApps.put(key(app), app);
+        showBar();
+        refresh();
+    }
+
+    public boolean isSelectingIn(Folder folder) {
+        return mActive && mFolder == folder;
+    }
+
+    /** Whether a touch is on the selection card, so the open folder must not take it. */
+    public boolean isOverBar(BaseDragLayer<?> dragLayer, MotionEvent ev) {
+        return mActive && mBar != null && dragLayer.isEventOverView(mBar, ev);
+    }
+
+    private void removeFromFolder() {
+        List<String> keys = new ArrayList<>(mApps.keySet());
+        if (keys.isEmpty() || mFolder == null) {
+            Toast.makeText(mLauncher, "Marque os apps para remover", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Folder folder = mFolder;
+        int folderId = folder.mInfo.id;
+        int left = folder.mInfo.getContents().size() - keys.size();
+        end();
+        folder.close(true);
+        ForkDrawerActions.removeFromFolder(mLauncher, folderId, keys, left);
+    }
 
     public ForkSelection(Launcher launcher) {
         mLauncher = launcher;
@@ -116,6 +207,27 @@ public class ForkSelection {
         refresh();
     }
 
+    /** Selects apps in the drawer to put them in an existing folder. */
+    public void startAdding(int folderId) {
+        end();
+        mActive = true;
+        mDrawer = true;
+        mAddToFolder = folderId;
+        showBar();
+        refresh();
+    }
+
+    private void addToFolder() {
+        List<String> keys = new ArrayList<>(mApps.keySet());
+        if (keys.isEmpty()) {
+            Toast.makeText(mLauncher, "Marque os apps para adicionar", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int folderId = mAddToFolder;
+        end();
+        ForkDrawerActions.addToFolder(mLauncher, folderId, keys);
+    }
+
     public void add(ItemInfo info) {
         if (!mActive) return;
         if (mDrawer) {
@@ -141,9 +253,12 @@ public class ForkSelection {
         mActive = false;
         mIds.clear();
         mApps.clear();
+        mAddToFolder = ItemInfo.NO_ID;
+        mFolder = null;
         if (mBar != null) {
             mLauncher.getDragLayer().removeView(mBar);
             mBar = null;
+            mActions = null;
         }
         refresh();
     }
@@ -153,7 +268,8 @@ public class ForkSelection {
         if (!mActive) return false;
         if (mDrawer) {
             // Anything that is not an app (a drawer folder, say) keeps working as usual.
-            if (!(v.getTag() instanceof ItemInfo info) || !canSelectDrawer(mLauncher, info)) {
+            if (!(v.getTag() instanceof ItemInfo info) || !canSelectDrawer(mLauncher, info)
+                    || (mFolder != null && drawerFolderOf(v) != mFolder)) {
                 return false;
             }
             if (mApps.remove(key((AppInfo) info)) == null) {
@@ -171,6 +287,7 @@ public class ForkSelection {
 
     public void drawMark(Canvas canvas, BubbleTextView view, ItemInfo info) {
         if (!mActive || !(mDrawer ? canSelectDrawer(mLauncher, info) : canSelect(info))) return;
+        if (mFolder != null && drawerFolderOf(view) != mFolder) return;
         Rect icon = new Rect();
         view.getIconBounds(icon);
         float d = view.getResources().getDisplayMetrics().density;
@@ -399,22 +516,33 @@ public class ForkSelection {
         showHomePage(cells.get(0)[0]);
     }
 
+    /** A folder inside the drawer itself. */
     private void makeDrawerFolder() {
-        List<AppInfo> apps = new ArrayList<>(mApps.values());
-        if (apps.size() < 2) {
+        List<String> keys = new ArrayList<>(mApps.keySet());
+        if (keys.size() < 2) {
             Toast.makeText(mLauncher, "Marque pelo menos 2 apps", Toast.LENGTH_SHORT).show();
             return;
         }
-        List<int[]> cells = freeHomeCells(1);
-        if (cells.isEmpty()) return;
-        end();
-        int[] cell = cells.get(0);
-        FolderIcon folder = mLauncher.addFolder(mLauncher.getWorkspace().getScreenWithId(cell[0]),
-                CONTAINER_DESKTOP, cell[0], cell[1], cell[2]);
-        for (AppInfo app : apps) {
-            folder.getFolder().addFolderContent(app.makeWorkspaceItem(mLauncher));
+        if (!ForkDrawerActions.supportsFolders(mLauncher)) {
+            Toast.makeText(mLauncher, "Pastas só funcionam no estilo Padrão da gaveta",
+                    Toast.LENGTH_LONG).show();
+            return;
         }
-        showHomePage(cell[0]);
+        EditText name = new EditText(mLauncher);
+        name.setSingleLine();
+        name.setText("Pasta");
+        name.setSelectAllOnFocus(true);
+        new AlertDialog.Builder(mLauncher, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Nome da pasta")
+                .setView(name)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Criar", (dialog, which) -> {
+                    String title = name.getText().toString().trim();
+                    end();
+                    ForkDrawerActions.createFolder(
+                            mLauncher, title.isEmpty() ? "Pasta" : title, keys);
+                })
+                .show();
     }
 
     private void confirmHide() {
@@ -426,7 +554,7 @@ public class ForkSelection {
                 .setNegativeButton("Cancelar", null)
                 .setPositiveButton("Ocultar", (dialog, which) -> {
                     end();
-                    ForkHideApps.hide(mLauncher, keys);
+                    ForkDrawerActions.hide(mLauncher, keys);
                 })
                 .show();
     }
@@ -446,7 +574,11 @@ public class ForkSelection {
 
     private void refresh() {
         invalidateIcons(mLauncher.getDragLayer());
-        if (mCount != null) mCount.setText(String.valueOf(mDrawer ? mApps.size() : mIds.size()));
+        if (mCount != null) {
+            int count = mDrawer ? mApps.size() : mIds.size();
+            mCount.setText(count == 1 ? "1 selecionado" : count + " selecionados");
+        }
+        fillActions();
     }
 
     private static void invalidateIcons(View view) {
@@ -456,63 +588,224 @@ public class ForkSelection {
         }
     }
 
-    private TextView pill(String text, int color) {
+    /** One button of the selection card: an outline icon with a short label under it. */
+    private View action(int icon, String text, Runnable run) {
         float d = mLauncher.getResources().getDisplayMetrics().density;
-        TextView v = new TextView(mLauncher);
-        v.setText(text);
-        v.setTextColor(0xFFFFFFFF);
-        v.setTextSize(14);
-        v.setGravity(Gravity.CENTER);
-        v.setMinWidth((int) (28 * d));
-        v.setPadding((int) (10 * d), (int) (8 * d), (int) (10 * d), (int) (8 * d));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(24 * d);
-        v.setBackground(bg);
-        return v;
+        int color = Themes.getAttrColor(mLauncher, R.attr.popupTextColor);
+        LinearLayout item = new LinearLayout(mLauncher);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER_HORIZONTAL);
+        item.setPadding((int) (4 * d), (int) (10 * d), (int) (4 * d), (int) (6 * d));
+        ImageView image = new ImageView(mLauncher);
+        if (icon != 0) {
+            image.setImageResource(icon);
+            image.setImageTintList(ColorStateList.valueOf(color));
+        }
+        item.addView(image, new LinearLayout.LayoutParams((int) (24 * d), (int) (24 * d)));
+        TextView label = new TextView(mLauncher);
+        label.setText(text);
+        label.setTextColor(color);
+        label.setTextSize(12);
+        label.setGravity(Gravity.CENTER);
+        label.setMaxLines(2);
+        label.setPadding(0, (int) (6 * d), 0, 0);
+        item.addView(label);
+        item.setBackground(ripple(d));
+        item.setContentDescription(text);
+        item.setOnClickListener(clicked -> run.run());
+        return item;
     }
 
-    private TextView action(String text, Runnable run) {
-        TextView v = pill(text, 0xFF3C4043);
-        v.setOnClickListener(clicked -> run.run());
-        return v;
+    private Drawable ripple(float d) {
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadius(18 * d);
+        return new RippleDrawable(ColorStateList.valueOf(0x33808080), null, mask);
     }
 
+    /** Puts the marked apps in a folder picked from a list; cancelling keeps them marked. */
+    private void addToChosenFolder() {
+        if (mApps.isEmpty()) {
+            Toast.makeText(mLauncher, "Marque os apps para adicionar", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ForkDrawerActions.pickFolder(mLauncher, new ArrayList<>(mApps.keySet()), this::end);
+    }
+
+    /** A card in the style of the long-press menu: what is selected, then what to do with it. */
     private void showBar() {
         if (mBar != null) return;
         float d = mLauncher.getResources().getDisplayMetrics().density;
+        int color = Themes.getAttrColor(mLauncher, R.attr.popupTextColor);
         LinearLayout bar = new LinearLayout(mLauncher);
-        bar.setGravity(Gravity.CENTER);
+        bar.setOrientation(LinearLayout.VERTICAL);
         bar.setClickable(true);
-        bar.setPadding((int) (8 * d), (int) (10 * d), (int) (8 * d), (int) (10 * d));
+        bar.setPadding((int) (8 * d), (int) (6 * d), (int) (8 * d), (int) (8 * d));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xF2202124);
-        bg.setCornerRadius(32 * d);
+        bg.setColor(Themes.getAttrColor(mLauncher, R.attr.popupColorPrimary));
+        bg.setCornerRadius(28 * d);
         bar.setBackground(bg);
-        mCount = pill("1", 0xFF1A73E8);
-        List<View> children = new ArrayList<>();
-        children.add(mCount);
-        if (mDrawer) {
-            children.add(action("Adicionar", this::addToHome));
-            children.add(action("Criar pasta", this::makeDrawerFolder));
-            children.add(action("Ocultar", this::confirmHide));
-        } else {
-            children.add(action("Criar pasta", this::makeFolder));
-            children.add(action("Remover", this::confirmRemove));
-        }
-        children.add(action("Cancelar", this::end));
-        for (View child : children) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.setMarginStart((int) (3 * d));
-            lp.setMarginEnd((int) (3 * d));
-            bar.addView(child, lp);
-        }
+        // Above the open folder, which may reach the bottom of the screen.
+        bar.setElevation((mFolder != null ? 32 : 8) * d);
+
+        LinearLayout header = new LinearLayout(mLauncher);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding((int) (12 * d), 0, 0, 0);
+        mCount = new TextView(mLauncher);
+        mCount.setTextColor(color);
+        mCount.setTextSize(15);
+        mCount.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        header.addView(mCount, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView cancel = new TextView(mLauncher);
+        cancel.setText("Cancelar");
+        cancel.setTextColor(Themes.getColorAccent(mLauncher));
+        cancel.setTextSize(14);
+        cancel.setPadding((int) (14 * d), (int) (10 * d), (int) (14 * d), (int) (10 * d));
+        cancel.setBackground(ripple(d));
+        cancel.setOnClickListener(clicked -> end());
+        header.addView(cancel);
+        bar.addView(header, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        mActions = new LinearLayout(mLauncher);
+        mActions.setOrientation(LinearLayout.VERTICAL);
+        bar.addView(mActions, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         DragLayer.LayoutParams lp = new DragLayer.LayoutParams(
-                DragLayer.LayoutParams.WRAP_CONTENT, DragLayer.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-        lp.bottomMargin = (int) (24 * d);
+                DragLayer.LayoutParams.MATCH_PARENT, DragLayer.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.BOTTOM;
+        lp.leftMargin = (int) (12 * d);
+        lp.rightMargin = (int) (12 * d);
+        lp.bottomMargin = (int) (16 * d);
         mLauncher.getDragLayer().addView(bar, lp);
         mBar = bar;
+        fillActions();
+    }
+
+    /** The buttons depend on where the selection is and on how many icons are marked. */
+    private void fillActions() {
+        if (mActions == null) return;
+        List<View> actions = new ArrayList<>();
+        if (!mDrawer) {
+            actions.add(action(R.drawable.ic_fork_new_folder, "Criar pasta", this::makeFolder));
+            actions.add(action(R.drawable.ic_fork_delete, "Remover", this::confirmRemove));
+        } else if (mAddToFolder != ItemInfo.NO_ID) {
+            actions.add(action(R.drawable.ic_fork_add_to_folder, "Adicionar à pasta",
+                    this::addToFolder));
+        } else {
+            if (mFolder != null) {
+                actions.add(action(R.drawable.ic_fork_remove_from_folder, "Remover da pasta",
+                        this::removeFromFolder));
+            } else {
+                actions.add(action(R.drawable.ic_fork_new_folder, "Criar pasta",
+                        this::makeDrawerFolder));
+            }
+            actions.add(action(R.drawable.ic_fork_add_to_folder, "Adicionar à pasta",
+                    this::addToChosenFolder));
+            actions.add(action(R.drawable.ic_fork_home, "Tela inicial", this::addToHome));
+            actions.add(action(R.drawable.ic_fork_hide, "Ocultar", this::confirmHide));
+            if (mApps.size() == 1) {
+                addMenuActions(actions, mApps.values().iterator().next());
+            } else if (mApps.size() > 1) {
+                actions.add(action(R.drawable.ic_uninstall_no_shadow, "Desinstalar",
+                        this::uninstallSelected));
+            }
+        }
+
+        mActions.removeAllViews();
+        int columns = Math.min(4, actions.size());
+        LinearLayout row = null;
+        for (int i = 0; i < actions.size(); i++) {
+            if (i % columns == 0) {
+                row = new LinearLayout(mLauncher);
+                row.setWeightSum(columns);
+                mActions.addView(row, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            row.addView(actions.get(i), new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+        }
+        if (mFolder != null) mBar.post(this::keepBarOffFolder);
+    }
+
+    /** Exactly the entries the long-press menu has for this app (info, uninstall, ...). */
+    @SuppressWarnings("unchecked")
+    private void addMenuActions(List<View> actions, AppInfo app) {
+        View anchor = findIcon(mFolder != null ? mFolder : mLauncher.getDragLayer(), key(app));
+        View view = anchor != null ? anchor : mBar;
+        mLauncher.getSupportedShortcuts(app.container).forEach(factory -> {
+            SystemShortcut<?> shortcut = factory.getShortcut(mLauncher, app, view);
+            if (shortcut == null || shortcut instanceof SelectShortcut
+                    || shortcut instanceof AddToFolderShortcut) {
+                return;
+            }
+            float d = mLauncher.getResources().getDisplayMetrics().density;
+            int color = Themes.getAttrColor(mLauncher, R.attr.popupTextColor);
+            LinearLayout item = (LinearLayout) action(0, "", () -> {
+                end();
+                shortcut.onClick(view);
+            });
+            ImageView image = (ImageView) item.getChildAt(0);
+            TextView label = (TextView) item.getChildAt(1);
+            shortcut.setIconAndLabelFor(image, label);
+            image.setBackgroundTintList(ColorStateList.valueOf(color));
+            item.setContentDescription(label.getText());
+            actions.add(item);
+        });
+    }
+
+    private static View findIcon(View root, String key) {
+        if (root instanceof BubbleTextView && root.getTag() instanceof AppInfo app
+                && key(app).equals(key)) {
+            return root;
+        }
+        if (root instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findIcon(group.getChildAt(i), key);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /** A tall card over a tall folder moves to the top of the screen instead. */
+    private void keepBarOffFolder() {
+        if (mBar == null || mFolder == null) return;
+        int[] folder = new int[2];
+        int[] bar = new int[2];
+        mFolder.getLocationInWindow(folder);
+        mBar.getLocationInWindow(bar);
+        DragLayer.LayoutParams lp = (DragLayer.LayoutParams) mBar.getLayoutParams();
+        boolean covers = lp.gravity == Gravity.BOTTOM
+                && folder[1] + mFolder.getHeight() > bar[1] && folder[1] >= mBar.getHeight();
+        if (covers) {
+            lp.gravity = Gravity.TOP;
+            lp.topMargin = lp.bottomMargin;
+            mBar.setLayoutParams(lp);
+        }
+    }
+
+    private void uninstallSelected() {
+        List<AppInfo> apps = new ArrayList<>(mApps.values());
+        end();
+        int skipped = 0;
+        for (AppInfo app : apps) {
+            LauncherActivityInfo activity = mLauncher.getSystemService(LauncherApps.class)
+                    .resolveActivity(app.intent, app.user);
+            if (activity == null
+                    || (activity.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                skipped++;
+                continue;
+            }
+            // Android asks for confirmation app by app.
+            SecondaryDropTarget.performUninstall(mLauncher, activity.getComponentName(), app);
+        }
+        if (skipped > 0) {
+            Toast.makeText(mLauncher, skipped + " app(s) do sistema não podem ser desinstalados",
+                    Toast.LENGTH_LONG).show();
+        }
     }
 }

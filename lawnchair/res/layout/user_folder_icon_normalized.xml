@@ -54,6 +54,19 @@
             android:textColorHighlight="?android:attr/colorControlHighlight"
             android:textColorHint="?attr/folderHintTextColor"/>
 
+        <!-- Fork: add more apps to a drawer folder; hidden everywhere else. -->
+        <ImageView
+            android:id="@+id/fork_add_apps"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center_vertical"
+            android:padding="8dp"
+            android:src="@drawable/ic_fork_add_to_folder"
+            android:tint="?attr/folderTextColor"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Adicionar apps"
+            android:visibility="gone"/>
+
         <com.android.launcher3.pageindicators.PageIndicatorDots
             android:id="@+id/folder_page_indicator"
             android:layout_gravity="center_vertical"

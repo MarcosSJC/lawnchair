@@ -1,4 +1,4 @@
-package app.lawnchair.allapps
+﻿package app.lawnchair.allapps
 
 import android.app.Application
 import android.content.Context
@@ -11,7 +11,6 @@ import app.lawnchair.data.folder.model.FolderViewModel
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.util.categorizeAppsWithSystemAndGoogle
-import app.lawnchair.util.observeOnce
 import com.android.launcher3.InvariantDeviceProfile.OnIDPChangeListener
 import com.android.launcher3.allapps.AllAppsStore
 import com.android.launcher3.allapps.AlphabeticalAppsList
@@ -25,6 +24,7 @@ import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.views.ActivityContext
 import com.patrykmichalik.opto.core.onEach
 import java.util.function.Predicate
+import kotlinx.coroutines.launch
 
 @Suppress("SYNTHETIC_PROPERTY_WITHOUT_JAVA_ORIGIN")
 class LawnchairAlphabeticalAppsList<T>(
@@ -64,11 +64,14 @@ class LawnchairAlphabeticalAppsList<T>(
     }
 
     private fun observeFolders() {
-        viewModel.folders.observeOnce(context) { folders ->
-            if (folders != null) {
-                folderList.clear()
-                folderList.addAll(folders)
-                updateAdapterItems()
+        // Fork: keep listening, so folders made from the drawer show up at once.
+        context.lifecycleScope.launch {
+            viewModel.folders.collect { folders ->
+                if (folders != null) {
+                    folderList.clear()
+                    folderList.addAll(folders)
+                    updateAdapterItems()
+                }
             }
         }
     }

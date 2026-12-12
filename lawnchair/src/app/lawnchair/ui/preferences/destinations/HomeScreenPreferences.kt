@@ -261,7 +261,7 @@ fun HomeScreenPreferences(
                         ListPreferenceEntry(1) { "Duas linhas" },
                         ListPreferenceEntry(2) { "Encolher para caber" },
                     ),
-                    label = "Nomes longos dos apps",
+                    label = "Nomes longos dos apps (tela inicial e gaveta)",
                 )
             }
         }

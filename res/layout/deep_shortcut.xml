@@ -42,9 +42,10 @@
 
     <View
         android:id="@+id/icon"
-        android:layout_width="@dimen/deep_shortcut_icon_size"
-        android:layout_height="@dimen/deep_shortcut_icon_size"
-        android:layout_marginStart="@dimen/popup_padding_start"
+        android:layout_width="@dimen/system_shortcut_icon_size"
+        android:layout_height="@dimen/system_shortcut_icon_size"
+        android:layout_marginStart="@dimen/system_shortcut_margin_start"
         android:layout_gravity="start|center_vertical"
-        android:background="@drawable/ic_deepshortcut_placeholder"/>
+        android:background="@drawable/ic_fork_shortcut"
+        android:backgroundTint="?attr/popupTextColor"/>
 </com.android.launcher3.shortcuts.DeepShortcutView>

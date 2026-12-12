@@ -461,6 +461,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     public boolean onLongClick(View v) {
+        // Fork: while selecting in this folder, a long press only marks.
+        if (mActivityContext instanceof Launcher launcher
+                && launcher.getForkSelection().isSelectingIn(this)
+                && v.getTag() instanceof ItemInfo info) {
+            launcher.getForkSelection().add(info);
+            return true;
+        }
         // Return if global dragging is not enabled
         if (!getIsLauncherDraggingEnabled()) return true;
         return startDrag(v, new DragOptions());
@@ -530,6 +537,20 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         mIsDragInProgress = true;
         mItemAddedBackToSelfViaIcon = false;
+    }
+
+    /** Fork: in a drawer folder, a button to pick more apps for it from the drawer. */
+    private void forkBindAddButton() {
+        View button = findViewById(R.id.fork_add_apps);
+        if (button == null) return;
+        boolean show = isInAppDrawer() && mInfo.id != ItemInfo.NO_ID
+                && mActivityContext instanceof Launcher;
+        button.setVisibility(show ? View.VISIBLE : View.GONE);
+        button.setOnClickListener(show ? v -> {
+            int folderId = mInfo.id;
+            close(true);
+            ((Launcher) mActivityContext).getForkSelection().startAdding(folderId);
+        } : null);
     }
 
     public boolean isInAppDrawer() {
@@ -685,6 +706,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     void bind(FolderInfo info) {
         mInfo = info;
+        forkBindAddButton();
         mFromTitle = info.title;
         mFromLabelState = info.getFromLabelState();
         updateItemLocationsInDatabaseBatch(true);
@@ -1011,6 +1033,11 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @Override
     protected void handleClose(boolean animate) {
+        // Fork: closing the folder ends a selection made inside it.
+        if (mActivityContext instanceof Launcher launcher
+                && launcher.getForkSelection().isSelectingIn(this)) {
+            launcher.getForkSelection().end();
+        }
         mContent.setCanAnnouncePageDescriptionForFolder(false);
         if (!animate && mCurrentAnimator != null && mCurrentAnimator.isRunning()) {
             mCurrentAnimator.cancel();
@@ -1966,6 +1993,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                     mOutsideDownY = ev.getY();
                     return true;
                 }
+                return false;
+            } else if (mActivityContext instanceof Launcher launcher
+                    && launcher.getForkSelection().isOverBar(dl, ev)) {
+                // Fork: the selection card below the folder gets its own touches.
                 return false;
             } else if (!dl.isEventOverView(this, ev)) {
                 // Defer folder close to ACTION_UP so multi-finger gestures

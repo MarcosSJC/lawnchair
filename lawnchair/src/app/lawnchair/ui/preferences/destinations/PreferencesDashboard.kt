@@ -222,6 +222,15 @@ fun PreferencesDashboard(
                 onNavigate = { onNavigate(About) },
                 isSelected = currentRoute is About,
             )
+
+            // Fork: the same action as in the overflow menu, but easy to find.
+            PreferenceCategory(
+                label = "Reiniciar launcher",
+                description = "Fecha e abre de novo",
+                iconResource = R.drawable.ic_fork_restart,
+                onNavigate = { restartLauncher(context) },
+                isSelected = false,
+            )
         }
     }
 }

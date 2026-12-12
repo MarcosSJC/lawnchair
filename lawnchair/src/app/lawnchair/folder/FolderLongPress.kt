@@ -1,5 +1,6 @@
 package app.lawnchair.folder
 
+import android.app.AlertDialog
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
@@ -39,17 +40,14 @@ object FolderLongPress {
             launcher,
             RectF(bounds),
             listOf(
+                // Fork: dragging onto "Remove" was the only way to delete a folder.
                 OptionsPopupView.OptionItem(
                     launcher,
-                    if (FolderCoverMode.isEnabled(folderInfo)) {
-                        R.string.disable_cover_mode
-                    } else {
-                        R.string.enable_cover_mode
-                    },
-                    R.drawable.ic_apps,
+                    R.string.remove_drop_target_label,
+                    R.drawable.ic_remove_no_shadow,
                     StatsLogManager.LauncherEvent.IGNORE,
                 ) {
-                    folderIcon.toggleCoverMode()
+                    confirmRemove(launcher, folderIcon)
                     true
                 },
             ),
@@ -73,5 +71,16 @@ object FolderLongPress {
                 }
             }
         }
+    }
+
+    private fun confirmRemove(launcher: Launcher, folderIcon: FolderIcon) {
+        AlertDialog.Builder(launcher, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setMessage("Remover esta pasta da tela inicial? Os apps continuam instalados.")
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Remover") { _, _ ->
+                launcher.removeItem(folderIcon, folderIcon.mInfo, true, "fork folder remove")
+                launcher.workspace.stripEmptyScreens()
+            }
+            .show()
     }
 }

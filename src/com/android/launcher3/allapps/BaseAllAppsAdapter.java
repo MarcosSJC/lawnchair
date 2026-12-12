@@ -160,7 +160,19 @@ public abstract class BaseAllAppsAdapter<T extends Context & ActivityContext> ex
          * as well. Returning true will prevent redrawing of thee item.
          */
         public boolean isContentSame(AdapterItem other) {
+            // Fork: a drawer folder whose name or apps changed has to be drawn again.
+            if (viewType == VIEW_TYPE_FOLDER) {
+                return folderSignature(folderInfo).equals(folderSignature(other.folderInfo));
+            }
             return itemInfo == null && other.itemInfo == null;
+        }
+
+        private static String folderSignature(FolderInfo info) {
+            StringBuilder signature = new StringBuilder().append(info.id).append(info.title);
+            for (com.android.launcher3.model.data.ItemInfo item : info.getContents()) {
+                signature.append('|').append(item.getTargetComponent()).append(item.user);
+            }
+            return signature.toString();
         }
 
         @Nullable

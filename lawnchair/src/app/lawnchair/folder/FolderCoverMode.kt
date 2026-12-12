@@ -16,7 +16,9 @@ import com.android.launcher3.touch.ItemClickHandler
  */
 object FolderCoverMode {
 
-    fun isEnabled(info: FolderInfo): Boolean = info.hasOption(FolderInfo.FLAG_COVER_MODE)
+    // Fork: cover mode was removed. Folders that had it on behave like any other folder.
+    @Suppress("UNUSED_PARAMETER")
+    fun isEnabled(info: FolderInfo): Boolean = false
 
     /**
      * The app cover mode should represent, i.e. the first item in the folder's current preview

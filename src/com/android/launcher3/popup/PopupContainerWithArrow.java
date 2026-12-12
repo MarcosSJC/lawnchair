@@ -319,25 +319,14 @@ public class PopupContainerWithArrow<T extends Context & ActivityContext>
      */
     private void addAllShortcuts(int deepShortcutCount,
             List<SystemShortcut> systemShortcuts) {
-        if (deepShortcutCount + systemShortcuts.size() <= SHORTCUT_COLLAPSE_THRESHOLD) {
-            // add all system shortcuts including widgets shortcut to same container
-            addSystemShortcuts(systemShortcuts,
-                    R.layout.system_shortcut_rows_container,
-                    R.layout.system_shortcut);
-            float currentHeight = (mShortcutHeight * systemShortcuts.size())
-                    + mChildContainerMargin;
-            addDeepShortcuts(deepShortcutCount, currentHeight);
-            return;
-        }
-
-        mCurrentHeight = mShortcutHeight + mChildContainerMargin;
-
-        if (Flags.enableLongPressRemoveShortcut()) {
-            collapseEligibleSystemShortcutsIfOverThreshold(systemShortcuts);
-        } else {
-            collapseNonWidgetSystemShortcutsIfOverThreshold(systemShortcuts);
-        }
-        addDeepShortcuts(deepShortcutCount, mCurrentHeight);
+        // Fork: every menu is a labelled list. Never collapse the options into an icon row,
+        // however many app shortcuts there are.
+        addSystemShortcuts(systemShortcuts,
+                R.layout.system_shortcut_rows_container,
+                R.layout.system_shortcut);
+        float currentHeight = (mShortcutHeight * systemShortcuts.size())
+                + mChildContainerMargin;
+        addDeepShortcuts(deepShortcutCount, currentHeight);
     }
 
     /**

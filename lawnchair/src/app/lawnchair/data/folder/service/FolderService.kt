@@ -1,4 +1,4 @@
-﻿package app.lawnchair.data.folder.service
+package app.lawnchair.data.folder.service
 
 import android.content.Context
 import androidx.core.content.edit
@@ -15,6 +15,7 @@ import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.withContext
@@ -44,6 +45,41 @@ class FolderService @Inject constructor(
             )
         }
         folderDao.replaceFolderItems(folderInfoId, title, items)
+    }
+
+    /** Fork: a new folder with these apps, which leave the folders they were in. */
+    suspend fun createFolderWithItems(title: String, componentKeys: List<String>) = withContext(Dispatchers.IO) {
+        val moved = componentKeys.toSet()
+        folderDao.getAllFoldersWithItems().first().map { it.toFolderEntry() }.forEach { folder ->
+            val kept = folder.itemComponentKeys.filterNot { it in moved }
+            if (kept.size != folder.itemComponentKeys.size) {
+                updateFolderWithItems(folder.id, folder.title, kept)
+            }
+        }
+        val rank = (folderDao.getMaxFolderRank() ?: -1) + 1
+        val id = folderDao.insertFolder(FolderInfoEntity(title = title, rank = rank)).toInt()
+        updateFolderWithItems(id, title, componentKeys)
+    }
+
+    /** Fork: puts apps at the end of an existing folder, taking them out of the others. */
+    suspend fun addToFolder(folderId: Int, componentKeys: List<String>) = withContext(Dispatchers.IO) {
+        val moved = componentKeys.toSet()
+        folderDao.getAllFoldersWithItems().first().map { it.toFolderEntry() }.forEach { folder ->
+            val kept = folder.itemComponentKeys.filterNot { it in moved }
+            if (folder.id == folderId) {
+                updateFolderWithItems(folder.id, folder.title, kept + componentKeys)
+            } else if (kept.size != folder.itemComponentKeys.size) {
+                updateFolderWithItems(folder.id, folder.title, kept)
+            }
+        }
+    }
+
+    /** Fork: takes apps out of a folder; they show in the drawer again. */
+    suspend fun removeFromFolder(folderId: Int, componentKeys: List<String>) = withContext(Dispatchers.IO) {
+        val removed = componentKeys.toSet()
+        folderDao.getAllFoldersWithItems().first().map { it.toFolderEntry() }
+            .filter { it.id == folderId }
+            .forEach { updateFolderWithItems(it.id, it.title, it.itemComponentKeys.filterNot { key -> key in removed }) }
     }
 
     suspend fun saveFolderInfo(title: String) = withContext(Dispatchers.IO) {

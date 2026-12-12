@@ -275,18 +275,30 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             if (o == mWidgetView || o.getVisibility() == GONE) continue;
             int ol = o.getLeft() + cont.left, ot = o.getTop() + cont.top;
             int or = o.getRight() + cont.left, ob = o.getBottom() + cont.top;
-            boolean hOverlap = target.left < or && target.right > ol;
-            boolean vOverlap = target.top < ob && target.bottom > ot;
-            // Decide by position (centres), not by cell edges: the neighbour may already have
-            // grown into the cells of this widget.
-            boolean above = (ot + ob) < (cell.top + cell.bottom);
-            boolean left = (ol + or) < (cell.left + cell.right);
-            if (hOverlap) {
-                if (above) target.top = Math.max(target.top, ob);
-                else target.bottom = Math.min(target.bottom, ot);
-            } else if (vOverlap) {
-                if (left) target.left = Math.max(target.left, or);
+            if (target.left >= or || target.right <= ol
+                    || target.top >= ob || target.bottom <= ot) {
+                continue;
+            }
+            // Where the neighbour sits relative to the widget's own cells decides which edge
+            // gives way. The tolerance keeps a few px of overhang into the next column from
+            // turning a neighbour at the side into one "below".
+            int tol = Math.round(8 * getResources().getDisplayMetrics().density);
+            boolean toLeft = or <= cell.left + tol, toRight = ol >= cell.right - tol;
+            boolean over = ob <= cell.top + tol, under = ot >= cell.bottom - tol;
+            boolean beside = toLeft || toRight, stacked = over || under;
+            boolean horizontal = beside;
+            if (beside && stacked) {
+                // Diagonal neighbour: take the smaller cut.
+                int cutX = toLeft ? or - target.left : target.right - ol;
+                int cutY = over ? ob - target.top : target.bottom - ot;
+                horizontal = cutX <= cutY;
+            }
+            if (horizontal) {
+                if (toLeft) target.left = Math.max(target.left, or);
                 else target.right = Math.min(target.right, ol);
+            } else if (stacked) {
+                if (over) target.top = Math.max(target.top, ob);
+                else target.bottom = Math.min(target.bottom, ot);
             }
         }
         // Keep the widget inside the page vertically so its handles stay reachable.
@@ -301,8 +313,8 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             int limit = hs.top - Math.round(4 * getResources().getDisplayMetrics().density);
             target.bottom = Math.min(target.bottom, Math.max(limit, cell.bottom));
         }
-        // Fork: never smaller than half a cell, so the widget can't collapse into a line.
-        int minW = mCellLayout.getCellWidth() / 2, minH = mCellLayout.getCellHeight() / 2;
+        // Fork: never store less than 3/5 of a cell, so a widget can't become a line.
+        int minW = mCellLayout.getCellWidth() * 3 / 5, minH = mCellLayout.getCellHeight() * 3 / 5;
         if (target.width() < minW) {
             if (mLeftBorderActive) target.left = target.right - minW;
             else target.right = target.left + minW;
@@ -311,10 +323,6 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             if (mTopBorderActive) target.top = target.bottom - minH;
             else target.bottom = target.top + minH;
         }
-
-        // Fork: an edge pulled in by (almost) a whole cell gives that row/column back, so the
-        // grid footprint matches what is on screen (drag outline, free space for icons).
-        releaseEmptyCells(info, container, target, cell, cont);
         info.setInsetPx(com.android.launcher3.model.data.LauncherAppWidgetInfo.INSET_LEFT,
                 target.left - cell.left);
         info.setInsetPx(com.android.launcher3.model.data.LauncherAppWidgetInfo.INSET_TOP,
@@ -326,40 +334,6 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         mLauncher.getModelWriter().updateItemInDatabase(info);
         container.setupLp(mWidgetView);
         mWidgetView.requestLayout();
-    }
-
-    private void releaseEmptyCells(com.android.launcher3.model.data.LauncherAppWidgetInfo info,
-            ShortcutAndWidgetContainer container, Rect target, Rect cell, Rect cont) {
-        if (!(mWidgetView.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return;
-        DeviceProfile dp = mLauncher.getDeviceProfile();
-        int stepX = mCellLayout.getCellWidth() + dp.cellLayoutBorderSpacePx.x;
-        int stepY = mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y;
-        // A cell counts as empty when at least 3/4 of it is not covered.
-        int minX = stepX * 3 / 4, minY = stepY * 3 / 4;
-        int cellX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
-        int cellY = lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY();
-        int spanX = lp.cellHSpan, spanY = lp.cellVSpan;
-        int left = target.left - cell.left, right = cell.right - target.right;
-        int top = target.top - cell.top, bottom = cell.bottom - target.bottom;
-        while (spanX > mMinHSpan && left >= minX) { cellX++; spanX--; left -= stepX; }
-        while (spanX > mMinHSpan && right >= minX) { spanX--; right -= stepX; }
-        while (spanY > mMinVSpan && top >= minY) { cellY++; spanY--; top -= stepY; }
-        while (spanY > mMinVSpan && bottom >= minY) { spanY--; bottom -= stepY; }
-        if (spanX == lp.cellHSpan && spanY == lp.cellVSpan) return;
-
-        mCellLayout.markCellsAsUnoccupiedForView(mWidgetView);
-        lp.setCellX(cellX);
-        lp.setCellY(cellY);
-        lp.setTmpCellX(cellX);
-        lp.setTmpCellY(cellY);
-        lp.cellHSpan = spanX;
-        lp.cellVSpan = spanY;
-        mCellLayout.markCellsAsOccupiedForView(mWidgetView);
-        mLauncher.getModelWriter().modifyItemInDatabase(info, info.container, info.screenId,
-                cellX, cellY, spanX, spanY);
-        WidgetSizes.updateWidgetSizeRanges(mWidgetView, mLauncher, spanX, spanY);
-        container.getCellRectNoInsets(mWidgetView, cell);
-        cell.offset(cont.left, cont.top);
     }
 
     /** Fork: adds the per-widget "Margem" toggle to the frame. */

@@ -205,7 +205,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                 setClipToPadding(false);
                 setClipToOutline(false);
             }
-            // Fork: ignore stored insets that would collapse the widget (less than half a cell).
+            // Fork: ignore stored insets that would leave less than half a cell.
             if (lp.width - l - r < mCellWidth / 2) {
                 l = 0;
                 r = 0;
@@ -223,14 +223,14 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             int minY = (isNoMargin(child) && getParent() instanceof CellLayout c2)
                     ? -c2.getPaddingTop() : 0;
             if (lp.y < minY) {
-                lp.height = Math.max(1, lp.height - (minY - lp.y));
                 lp.y = minY;
             }
             // Same at the bottom: never go past the page, or the strip down to the hotseat.
             if (getHeight() > 0 && getParent() instanceof CellLayout c3) {
                 int maxBottom = getHeight() + bottomOverhangLimit(c3);
                 if (lp.y + lp.height > maxBottom) {
-                    lp.height = Math.max(1, maxBottom - lp.y);
+                    lp.y = Math.max(minY, maxBottom - lp.height);
+                    lp.height = Math.min(lp.height, maxBottom - lp.y);
                 }
             }
         }

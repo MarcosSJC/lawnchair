@@ -301,6 +301,20 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
             int limit = hs.top - Math.round(4 * getResources().getDisplayMetrics().density);
             target.bottom = Math.min(target.bottom, Math.max(limit, cell.bottom));
         }
+        // Fork: never smaller than half a cell, so the widget can't collapse into a line.
+        int minW = mCellLayout.getCellWidth() / 2, minH = mCellLayout.getCellHeight() / 2;
+        if (target.width() < minW) {
+            if (mLeftBorderActive) target.left = target.right - minW;
+            else target.right = target.left + minW;
+        }
+        if (target.height() < minH) {
+            if (mTopBorderActive) target.top = target.bottom - minH;
+            else target.bottom = target.top + minH;
+        }
+
+        // Fork: an edge pulled in by (almost) a whole cell gives that row/column back, so the
+        // grid footprint matches what is on screen (drag outline, free space for icons).
+        releaseEmptyCells(info, container, target, cell, cont);
         info.setInsetPx(com.android.launcher3.model.data.LauncherAppWidgetInfo.INSET_LEFT,
                 target.left - cell.left);
         info.setInsetPx(com.android.launcher3.model.data.LauncherAppWidgetInfo.INSET_TOP,
@@ -312,6 +326,40 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         mLauncher.getModelWriter().updateItemInDatabase(info);
         container.setupLp(mWidgetView);
         mWidgetView.requestLayout();
+    }
+
+    private void releaseEmptyCells(com.android.launcher3.model.data.LauncherAppWidgetInfo info,
+            ShortcutAndWidgetContainer container, Rect target, Rect cell, Rect cont) {
+        if (!(mWidgetView.getLayoutParams() instanceof CellLayoutLayoutParams lp)) return;
+        DeviceProfile dp = mLauncher.getDeviceProfile();
+        int stepX = mCellLayout.getCellWidth() + dp.cellLayoutBorderSpacePx.x;
+        int stepY = mCellLayout.getCellHeight() + dp.cellLayoutBorderSpacePx.y;
+        // A cell counts as empty when at least 3/4 of it is not covered.
+        int minX = stepX * 3 / 4, minY = stepY * 3 / 4;
+        int cellX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
+        int cellY = lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY();
+        int spanX = lp.cellHSpan, spanY = lp.cellVSpan;
+        int left = target.left - cell.left, right = cell.right - target.right;
+        int top = target.top - cell.top, bottom = cell.bottom - target.bottom;
+        while (spanX > mMinHSpan && left >= minX) { cellX++; spanX--; left -= stepX; }
+        while (spanX > mMinHSpan && right >= minX) { spanX--; right -= stepX; }
+        while (spanY > mMinVSpan && top >= minY) { cellY++; spanY--; top -= stepY; }
+        while (spanY > mMinVSpan && bottom >= minY) { spanY--; bottom -= stepY; }
+        if (spanX == lp.cellHSpan && spanY == lp.cellVSpan) return;
+
+        mCellLayout.markCellsAsUnoccupiedForView(mWidgetView);
+        lp.setCellX(cellX);
+        lp.setCellY(cellY);
+        lp.setTmpCellX(cellX);
+        lp.setTmpCellY(cellY);
+        lp.cellHSpan = spanX;
+        lp.cellVSpan = spanY;
+        mCellLayout.markCellsAsOccupiedForView(mWidgetView);
+        mLauncher.getModelWriter().modifyItemInDatabase(info, info.container, info.screenId,
+                cellX, cellY, spanX, spanY);
+        WidgetSizes.updateWidgetSizeRanges(mWidgetView, mLauncher, spanX, spanY);
+        container.getCellRectNoInsets(mWidgetView, cell);
+        cell.offset(cont.left, cont.top);
     }
 
     /** Fork: adds the per-widget "Margem" toggle to the frame. */
@@ -650,6 +698,13 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
         int hSpanInc = getHSpanIncrement((dxEff + mDeltaXAddOn) / xThreshold - mRunningHInc);
         int vSpanInc = getSpanIncrement((dyEff + mDeltaYAddOn) / yThreshold - mRunningVInc,
                 mTopBorderActive);
+
+        // Fork: closing the frame only commits what is there. The insets folded in above must
+        // not be read as one more drag, or each dismiss shrinks the widget again.
+        if (onDismiss) {
+            hSpanInc = 0;
+            vSpanInc = 0;
+        }
 
         if (!onDismiss && (hSpanInc == 0 && vSpanInc == 0)) return;
 

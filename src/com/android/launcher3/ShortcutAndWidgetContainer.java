@@ -205,6 +205,15 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                 setClipToPadding(false);
                 setClipToOutline(false);
             }
+            // Fork: ignore stored insets that would collapse the widget (less than half a cell).
+            if (lp.width - l - r < mCellWidth / 2) {
+                l = 0;
+                r = 0;
+            }
+            if (lp.height - t - b < mCellHeight / 2) {
+                t = 0;
+                b = 0;
+            }
             lp.x += l;
             lp.y += t;
             lp.width = Math.max(1, lp.width - l - r);

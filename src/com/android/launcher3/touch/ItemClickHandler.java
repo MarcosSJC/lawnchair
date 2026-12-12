@@ -103,6 +103,7 @@ public class ItemClickHandler {
 
         Launcher launcher = Launcher.getLauncher(v.getContext());
         if (!launcher.getWorkspace().isFinishedSwitchingState()) return;
+        if (launcher.getForkSelection().handleClick(v)) return;
 
         Object tag = v.getTag();
         if (tag instanceof WorkspaceItemInfo) {

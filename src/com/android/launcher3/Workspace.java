@@ -534,6 +534,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     ? dragObject.dragView.getContentViewParent().getParent()
                     : mDragInfo.cell.getParent().getParent());
             layout.markCellsAsUnoccupiedForView(mDragInfo.cell);
+            mLauncher.getForkSelection().onDragStart(dragObject);
         }
 
         updateChildrenLayersEnabled();
@@ -2155,7 +2156,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         if (child instanceof BubbleTextView) {
             BubbleTextView btv = (BubbleTextView) child;
-            if (!dragOptions.isAccessibleDrag) {
+            // Fork: no popup for a selected icon, the group starts moving right away.
+            if (!dragOptions.isAccessibleDrag
+                    && !mLauncher.getForkSelection().isSelected(dragObject)) {
                 dragOptions.preDragCondition = btv.startLongPressAction();
             }
             if (btv.isDisplaySearchResult()) {
@@ -2488,10 +2491,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
                 // If the item being dropped is a shortcut and the nearest drop
                 // cell also contains a shortcut, then create a folder with the two shortcuts.
-                if (createUserFolderIfNecessary(cell, container, dropTargetLayout, mTargetCell,
-                        distance, false, d)
+                ForkSelection selection = mLauncher.getForkSelection();
+                if (!selection.isGroupDragging() && (createUserFolderIfNecessary(cell, container,
+                        dropTargetLayout, mTargetCell, distance, false, d)
                         || addToExistingFolderIfNecessary(cell, dropTargetLayout, mTargetCell,
-                        distance, d, false)) {
+                        distance, d, false))) {
                     if (!mLauncher.isInState(EDIT_MODE)) {
                         mLauncher.getStateManager().goToState(NORMAL, SPRING_LOADED_EXIT_DELAY);
                     }
@@ -2520,6 +2524,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 boolean returnToOriginalCellToPreventShuffling = !isFinishedSwitchingState()
                         && !droppedOnOriginalCellDuringTransition && !dropTargetLayout
                         .isRegionVacant(mTargetCell[0], mTargetCell[1], spanX, spanY);
+                returnToOriginalCellToPreventShuffling |= !selection.groupFits(dropTargetLayout);
                 int[] resultSpan = new int[2];
                 if (returnToOriginalCellToPreventShuffling) {
                     mTargetCell[0] = mTargetCell[1] = -1;
@@ -2586,6 +2591,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     }
                     mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
                             lp.getCellX(), lp.getCellY(), item.spanX, item.spanY);
+                    selection.onGroupDropped(dropTargetLayout, screenId,
+                            new int[] {lp.getCellX(), lp.getCellY()}, droppedOnOriginalCell);
                 } else {
                     if (!returnToOriginalCellToPreventShuffling) {
                         onNoCellFound(dropTargetLayout, d.dragInfo, d.logInstanceId);
@@ -3851,6 +3858,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      */
     public void onDropCompleted(final View target, final DragObject d,
                                 final boolean success) {
+        mLauncher.getForkSelection().onDragFinished();
         if (success) {
             if (target != this && mDragInfo != null) {
                 removeWorkspaceItem(mDragInfo.cell);

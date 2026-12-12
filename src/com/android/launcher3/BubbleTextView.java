@@ -929,6 +929,16 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         super.onDraw(canvas);
         drawDotIfNecessary(canvas);
         drawRunningAppIndicatorIfNecessary(canvas);
+        drawForkMark(canvas);
+    }
+
+    /** Fork: the check circle shown while selecting several icons. */
+    protected void drawForkMark(Canvas canvas) {
+        if ((mDisplay == DISPLAY_WORKSPACE || mDisplay == DISPLAY_ALL_APPS
+                || mDisplay == DISPLAY_FOLDER) && getTag() instanceof ItemInfo forkInfo
+                && mActivity instanceof com.android.launcher3.Launcher forkLauncher) {
+            forkLauncher.getForkSelection().drawMark(canvas, this, forkInfo);
+        }
     }
 
     /**

@@ -593,6 +593,12 @@ public class Launcher extends StatefulActivity<LauncherState>
             return mDragController::cancelDrag;
         }
 
+        // Fork: leave multi-selection first
+        if (getForkSelection().isActive()
+                && AbstractFloatingView.getTopOpenView(Launcher.this) == null) {
+            return () -> getForkSelection().end();
+        }
+
         // #3 view handler
         AbstractFloatingView topView =
                 AbstractFloatingView.getTopOpenView(Launcher.this);
@@ -1144,6 +1150,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     public void onStateSetStart(LauncherState state) {
+        getForkSelection().onStateChange(state);
         super.onStateSetStart(state);
         if (mDeferOverlayCallbacks) {
             scheduleDeferredCheck();
@@ -1607,6 +1614,7 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     protected void onNewIntent(Intent intent) {
+        getForkSelection().end();
         if (Utilities.isRunningInTestHarness()) {
             Log.d(TestProtocol.PERMANENT_DIAG_TAG, "Launcher.onNewIntent: " + intent);
         }
@@ -1986,6 +1994,14 @@ public class Launcher extends StatefulActivity<LauncherState>
     /**
      * Creates and adds new folder to CellLayout
      */
+    private ForkSelection mForkSelection;
+
+    /** Fork: multi-selection of home icons. */
+    public ForkSelection getForkSelection() {
+        if (mForkSelection == null) mForkSelection = new ForkSelection(this);
+        return mForkSelection;
+    }
+
     public FolderIcon addFolder(CellLayout layout, int container, final int screenId, int cellX,
             int cellY) {
         final FolderInfo folderInfo = new FolderInfo();

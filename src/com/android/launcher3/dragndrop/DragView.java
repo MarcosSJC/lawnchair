@@ -372,6 +372,7 @@ public abstract class DragView<T extends Context & ActivityContext> extends Fram
             canvas.restoreToCount(cnt);
             mBadge.draw(canvas);
         }
+        drawForkCount(canvas);
     }
 
     public void crossFadeContent(Drawable crossFadeDrawable, int duration) {
@@ -644,5 +645,29 @@ public abstract class DragView<T extends Context & ActivityContext> extends Fram
                 }
             }
         }
+    }
+
+    private int mForkCount;
+
+    /** Fork: number of icons travelling with this one, shown as a badge. */
+    public void setForkCount(int count) {
+        mForkCount = count;
+        setWillNotDraw(false);
+        invalidate();
+    }
+
+    private void drawForkCount(Canvas canvas) {
+        if (mForkCount < 2) return;
+        float d = getResources().getDisplayMetrics().density;
+        float r = 12 * d;
+        float cx = getWidth() - r, cy = r;
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF1A73E8);
+        canvas.drawCircle(cx, cy, r, p);
+        p.setColor(0xFFFFFFFF);
+        p.setTextSize(14 * d);
+        p.setFakeBoldText(true);
+        p.setTextAlign(android.graphics.Paint.Align.CENTER);
+        canvas.drawText(String.valueOf(mForkCount), cx, cy - (p.ascent() + p.descent()) / 2, p);
     }
 }

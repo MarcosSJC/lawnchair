@@ -76,6 +76,15 @@ public class ItemLongClickListener {
         if (!(v.getTag() instanceof ItemInfo)) return false;
 
         launcher.setWaitingForResult(null);
+        // Fork: holding an icon while selecting picks it up with the group.
+        if (launcher.getForkSelection().isActive()) {
+            ItemInfo held = (ItemInfo) v.getTag();
+            if (com.android.launcher3.ForkSelection.canSelect(held)) {
+                launcher.getForkSelection().add(held);
+            } else {
+                launcher.getForkSelection().end();
+            }
+        }
         beginDrag(v, launcher, (ItemInfo) v.getTag(), new DragOptions());
         return true;
     }
@@ -145,6 +154,11 @@ public class ItemLongClickListener {
                 ? ((BubbleTextHolder) view).getBubbleText()
                 : view;
         Launcher launcher = Launcher.getLauncher(v.getContext());
+        // Fork: while selecting in the drawer, holding an app only marks it.
+        if (launcher.getForkSelection().isDrawer() && v.getTag() instanceof ItemInfo held) {
+            launcher.getForkSelection().add(held);
+            return true;
+        }
         if (!canStartDrag(launcher)) return false;
         // When we have exited all apps or are in transition, disregard long clicks
         if (!launcher.isInState(ALL_APPS) && !launcher.isInState(OVERVIEW)) return false;

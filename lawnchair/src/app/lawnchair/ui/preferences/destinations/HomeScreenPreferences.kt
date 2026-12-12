@@ -42,6 +42,7 @@ import app.lawnchair.ui.preferences.components.NavigationActionPreference
 import app.lawnchair.ui.preferences.components.OverlayHandlerPreference
 import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.controls.ListPreference
+import app.lawnchair.ui.preferences.components.controls.ListPreferenceEntry
 import app.lawnchair.ui.preferences.components.controls.SliderPreference
 import app.lawnchair.ui.preferences.components.controls.SwitchPreference
 import app.lawnchair.ui.preferences.components.layout.ExpandAndShrink
@@ -252,6 +253,15 @@ fun HomeScreenPreferences(
                     step = 0.1f,
                     valueRange = 0.5F..1.5F,
                     showAsPercentage = true,
+                )
+                ListPreference(
+                    adapter = prefs2.homeLabelMode.getAdapter(),
+                    entries = listOf(
+                        ListPreferenceEntry(0) { "Uma linha (corta com ...)" },
+                        ListPreferenceEntry(1) { "Duas linhas" },
+                        ListPreferenceEntry(2) { "Encolher para caber" },
+                    ),
+                    label = "Nomes longos dos apps",
                 )
             }
         }

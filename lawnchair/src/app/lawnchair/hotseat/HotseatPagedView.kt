@@ -98,6 +98,19 @@ class HotseatPagedView @JvmOverloads constructor(
         onDockPageChangeListener = listener
     }
 
+    // Fork: pages are exactly one view wide, so anything drawn left/right of the view is the
+    // neighbouring page leaking into the dock padding (a sliver of the last icon). Clip to bounds.
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        if (!isPagingEnabled) {
+            super.dispatchDraw(canvas)
+            return
+        }
+        val save = canvas.save()
+        canvas.clipRect(scrollX, 0, scrollX + width, height)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
+    }
+
     override fun onPageEndTransition() {
         super.onPageEndTransition()
         onDockPageChangeListener?.onDockPageChanged(nextPage)

@@ -685,9 +685,30 @@ public class CellLayout extends ViewGroup {
         return 0;
     }
 
+    private boolean mForkAddPage = false;
+
+    /** Fork: marks this page as the ghost "add page" page of edit mode. */
+    public void setForkAddPage(boolean add) {
+        mForkAddPage = add;
+        invalidate();
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
         super.dispatchDraw(canvas);
+
+        if (mForkAddPage) {
+            // Fork: ghost page shown in edit mode, with a big "+" in the center.
+            Drawable plus = getContext().getDrawable(R.drawable.ic_page_add);
+            if (plus != null) {
+                int size = Math.round(Math.min(getWidth(), getHeight()) * 0.28f);
+                int cx = getWidth() / 2;
+                int cy = getHeight() / 2;
+                plus.setBounds(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2);
+                plus.setAlpha(150);
+                plus.draw(canvas);
+            }
+        }
 
         for (int i = 0; i < mDelegatedCellDrawings.size(); i++) {
             DelegatedCellDrawing bg = mDelegatedCellDrawings.get(i);

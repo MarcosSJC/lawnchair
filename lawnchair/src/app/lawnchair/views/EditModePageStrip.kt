@@ -34,9 +34,7 @@ class EditModePageStrip @JvmOverloads constructor(
     private val showEducationTipRunnable = Runnable { showEducationTipIfNeeded() }
 
     init {
-        layoutManager = object : LinearLayoutManager(context, HORIZONTAL, false) {
-            override fun canScrollHorizontally(): Boolean = false
-        }
+        layoutManager = StackedLayoutManager()
         overScrollMode = OVER_SCROLL_NEVER
         itemAnimator = DefaultItemAnimator().apply {
             moveDuration = 200
@@ -45,6 +43,38 @@ class EditModePageStrip @JvmOverloads constructor(
         }
         adapter = pageStripAdapter
         ItemTouchHelper(DragCallback()).attachToRecyclerView(this)
+    }
+
+    /**
+     * Lays every item at the same spot; each item is then moved under its page by translation, so
+     * all of them must exist even when they would not fit in the strip's width.
+     */
+    private class StackedLayoutManager : LayoutManager() {
+        override fun generateDefaultLayoutParams() =
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
+
+        override fun canScrollHorizontally() = false
+
+        override fun canScrollVertically() = false
+
+        override fun onLayoutChildren(recycler: Recycler, state: State) {
+            detachAndScrapAttachedViews(recycler)
+            for (i in 0 until state.itemCount) {
+                val view = recycler.getViewForPosition(i)
+                addView(view)
+                measureChildWithMargins(view, 0, 0)
+                val lp = view.layoutParams as MarginLayoutParams
+                val left = paddingLeft + lp.leftMargin
+                val top = paddingTop + lp.topMargin
+                layoutDecoratedWithMargins(
+                    view,
+                    left - lp.leftMargin,
+                    top - lp.topMargin,
+                    left + getDecoratedMeasuredWidth(view) - lp.leftMargin,
+                    top + getDecoratedMeasuredHeight(view) - lp.topMargin,
+                )
+            }
+        }
     }
 
     fun bindWorkspace(workspace: Workspace<*>) {
@@ -156,7 +186,7 @@ class EditModePageStrip @JvmOverloads constructor(
         val defaultGroupIndex = ws.defaultPageGroupIndex
         val items = (0 until starts.size()).map { i ->
             PageItem(isDefault = i == defaultGroupIndex)
-        } + PageItem(isDefault = false, isAdd = true)
+        }
         pageStripAdapter.setItems(items)
     }
 
@@ -243,6 +273,29 @@ class EditModePageStrip @JvmOverloads constructor(
         pageStripAdapter.updateDefaultHome(oldDefaultIndex, position)
         dismissEducationTip()
         return true
+    }
+
+    private fun confirmDeletePage(group: Int) {
+        val ws = workspace ?: return
+        val starts = ws.reorderablePageGroupStarts
+        if (group !in 0 until starts.size()) return
+        val page = starts.get(group)
+        val count = ws.getPageItemCount(page)
+        val doDelete = {
+            if (ws.deletePageFromEditMode(page)) {
+                refreshItems()
+            }
+        }
+        if (count == 0) {
+            doDelete()
+            return
+        }
+        android.app.AlertDialog.Builder(context)
+            .setTitle("Excluir página?")
+            .setMessage("Os $count itens desta página também serão removidos da tela inicial.")
+            .setPositiveButton("Excluir") { _, _ -> doDelete() }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 
     private fun addPage() {
@@ -366,6 +419,11 @@ class EditModePageStrip @JvmOverloads constructor(
         override fun onBindViewHolder(holder: PageStripViewHolder, position: Int) {
             val item = items[position]
             val icon = holder.homeButton
+            holder.deleteButton.visibility = if (item.isAdd || items.size <= 1) GONE else VISIBLE
+            holder.deleteButton.setOnClickListener {
+                val index = holder.bindingAdapterPosition
+                if (index != NO_POSITION) confirmDeletePage(index)
+            }
             if (item.isAdd) {
                 icon.setImageResource(R.drawable.ic_page_add)
                 icon.alpha = 0.6f
@@ -398,6 +456,7 @@ class EditModePageStrip @JvmOverloads constructor(
 
     private class PageStripViewHolder(itemView: View) : ViewHolder(itemView) {
         val homeButton: ImageView = itemView.findViewById(R.id.page_strip_home_button)
+        val deleteButton: ImageView = itemView.findViewById(R.id.page_strip_delete_button)
     }
 
     private data class PageItem(

@@ -400,6 +400,12 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = context.resources.getBoolean(R.bool.config_default_lock_home_screen),
     )
 
+    /** Fork: how long app names are shown on the home screen: 0 = one line, 1 = two lines, 2 = shrink to fit. */
+    val homeLabelMode = preference(
+        key = intPreferencesKey(name = "home_label_mode"),
+        defaultValue = 0,
+    )
+
     val defaultHomePage = preference(
         key = intPreferencesKey(name = "default_home_page"),
         defaultValue = Workspace.DEFAULT_PAGE,

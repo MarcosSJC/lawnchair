@@ -370,6 +370,13 @@ public class Launcher extends StatefulActivity<LauncherState>
     private View mOverviewPanel;
     private EditModePageStrip mEditModePageStrip;
 
+    /** Fork: refreshes the edit mode page strip after pages change. */
+    public void refreshEditModePageStrip() {
+        if (mEditModePageStrip != null) {
+            mEditModePageStrip.refreshItems();
+        }
+    }
+
     // Used to notify when an activity launch has been deferred because launcher is not yet resumed
     // TODO: See if we can remove this later
     private Runnable mOnDeferredActivityLaunchCallback;
@@ -1319,11 +1326,13 @@ public class Launcher extends StatefulActivity<LauncherState>
                 @Override
                 public void onStateTransitionStart(LauncherState toState) {
                     if (toState == EDIT_MODE) {
+                        mWorkspace.showAddPageGhost();
                         long duration = EDIT_MODE.getTransitionDuration(Launcher.this, true);
                         mEditModePageStrip.showForEditMode(mWorkspace, duration);
                     } else if (mStateManager.getCurrentStableState() == EDIT_MODE) {
                         long duration = EDIT_MODE.getTransitionDuration(Launcher.this, false);
                         mEditModePageStrip.hideForEditMode(duration);
+                        mWorkspace.removeExtraEmptyScreen(false);
                     }
                 }
 

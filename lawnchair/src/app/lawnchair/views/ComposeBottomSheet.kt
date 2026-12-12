@@ -131,7 +131,18 @@ class ComposeBottomSheet<T>(context: Context) : AbstractSlideInView<T>(context, 
     }
 
     private fun updateContentShift() {
-        mContent.translationY = mTranslationShift * mContent.height + imeShift
+        // Fork: the keyboard must not push the top of the sheet (where the title field is) past
+        // the status bar. The lower part may stay under the keyboard instead.
+        val statusTop = rootWindowInsets
+            ?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
+        val margin = (8 * resources.displayMetrics.density).toInt()
+        val minShift = -(height - mContent.height - statusTop - margin).toFloat()
+        val clampedIme = if (height > 0 && mContent.height > 0) {
+            imeShift.coerceAtLeast(minOf(minShift, 0f))
+        } else {
+            imeShift
+        }
+        mContent.translationY = mTranslationShift * mContent.height + clampedIme
     }
 
     override fun addHintCloseAnim(

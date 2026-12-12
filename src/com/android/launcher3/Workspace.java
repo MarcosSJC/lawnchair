@@ -883,7 +883,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             int screenId = mScreenOrder.get(pageIndex);
             CellLayout screen = mWorkspaceScreens.get(screenId);
             if (screen == null || screen.getShortcutsAndWidgets().getChildCount() != 0
-                    || screen.isDropPending() || mUserAddedPages.contains(screenId)) {
+                    || screen.isDropPending() || userAddedPages().contains(screenId)) {
                 // Final screen doesn't exist or it isn't empty or there's a pending drop
                 return;
             }
@@ -976,6 +976,31 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     /** Fork: pages added with "+" in edit mode; kept even while empty. */
     private final java.util.HashSet<Integer> mUserAddedPages = new java.util.HashSet<>();
+    private boolean mUserAddedPagesLoaded = false;
+
+    private android.content.SharedPreferences forkPagePrefs() {
+        return getContext().getSharedPreferences("fork_pages", Context.MODE_PRIVATE);
+    }
+
+    private java.util.HashSet<Integer> userAddedPages() {
+        if (!mUserAddedPagesLoaded) {
+            mUserAddedPagesLoaded = true;
+            for (String id : forkPagePrefs().getStringSet("ids", new java.util.HashSet<>())) {
+                try {
+                    mUserAddedPages.add(Integer.parseInt(id));
+                } catch (NumberFormatException ignored) { }
+            }
+        }
+        return mUserAddedPages;
+    }
+
+    private void saveUserAddedPages() {
+        java.util.HashSet<String> out = new java.util.HashSet<>();
+        for (int id : mUserAddedPages) {
+            out.add(String.valueOf(id));
+        }
+        forkPagePrefs().edit().putStringSet("ids", out).apply();
+    }
 
     /**
      * Fork: adds a real empty page at the end (from the edit mode "+" button).
@@ -983,13 +1008,80 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      */
     public int addEmptyPageFromEditMode() {
         addExtraEmptyScreens();
+        CellLayout ghost = mWorkspaceScreens.get(EXTRA_EMPTY_SCREEN_ID);
+        if (ghost != null) {
+            ghost.setForkAddPage(false);
+        }
         IntSet ids = commitExtraEmptyScreens();
         if (ids.isEmpty()) {
             return -1;
         }
         int screenId = ids.getArray().get(0);
-        mUserAddedPages.add(screenId);
+        userAddedPages().add(screenId);
+        saveUserAddedPages();
         return mScreenOrder.indexOf(screenId);
+    }
+
+    /** Fork: number of items on the page at the given index. */
+    public int getPageItemCount(int pageIndex) {
+        View v = getChildAt(pageIndex);
+        if (!(v instanceof CellLayout)) {
+            return 0;
+        }
+        return ((CellLayout) v).getShortcutsAndWidgets().getChildCount();
+    }
+
+    /**
+     * Fork: deletes a page (and every item on it) from edit mode. Always keeps at least one page.
+     */
+    public boolean deletePageFromEditMode(int pageIndex) {
+        if (pageIndex < 0 || pageIndex >= mScreenOrder.size()) {
+            return false;
+        }
+        int screenId = mScreenOrder.get(pageIndex);
+        if (isExtraEmptyScreen(screenId) || getReorderablePageGroupStarts().size() <= 1) {
+            return false;
+        }
+        CellLayout cl = mWorkspaceScreens.get(screenId);
+        if (cl == null) {
+            return false;
+        }
+        ShortcutAndWidgetContainer container = cl.getShortcutsAndWidgets();
+        for (int i = container.getChildCount() - 1; i >= 0; i--) {
+            View child = container.getChildAt(i);
+            if (child.getTag() instanceof ItemInfo) {
+                mLauncher.removeItem(child, (ItemInfo) child.getTag(), true, "delete page");
+            }
+        }
+        mWorkspaceScreens.remove(screenId);
+        mScreenOrder.removeValue(screenId);
+        userAddedPages().remove(screenId);
+        saveUserAddedPages();
+        removeView(cl);
+
+        int defaultPage = getDefaultPage();
+        if (pageIndex == defaultPage) {
+            setDefaultPage(0);
+        } else if (pageIndex < defaultPage) {
+            setDefaultPage(defaultPage - 1);
+        }
+        int target = Math.min(pageIndex, getChildCount() - 1);
+        if (isExtraEmptyScreen(mScreenOrder.get(target)) && target > 0) {
+            target--;
+        }
+        setCurrentPage(target);
+        updateAccessibilityViewPageDescription();
+        persistCurrentScreenOrderSync();
+        return true;
+    }
+
+    /** Fork: shows the ghost "+" page at the end while in edit mode. */
+    public void showAddPageGhost() {
+        addExtraEmptyScreens();
+        CellLayout ghost = mWorkspaceScreens.get(EXTRA_EMPTY_SCREEN_ID);
+        if (ghost != null) {
+            ghost.setForkAddPage(true);
+        }
     }
 
     public boolean hasExtraEmptyScreens() {
@@ -1352,14 +1444,33 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 && ev.getActionMasked() == MotionEvent.ACTION_UP && !wasDragged
                 && Math.abs(ev.getX() - mXDown) < mTouchSlop
                 && Math.abs(ev.getY() - mYDown) < mTouchSlop) {
-            // Fork: a tap on a page brings it to the center.
+            // Fork: a tap on a page selects it.
             float x = ev.getX() + getScrollX();
             for (int i = 0; i < getChildCount(); i++) {
                 View child = getChildAt(i);
                 if (x >= child.getLeft() && x <= child.getRight()) {
-                    if (i != getNextPage()) {
-                        snapToPage(i);
+                    if (child == mWorkspaceScreens.get(EXTRA_EMPTY_SCREEN_ID)) {
+                        // Fork: tapping the ghost page creates a real page and keeps editing.
+                        int idx = addEmptyPageFromEditMode();
+                        showAddPageGhost();
+                        if (idx >= 0) {
+                            // Stay on the new page: jump first (scroll values are stale until
+                            // the new pages are laid out), then settle after the layout pass.
+                            setCurrentPage(idx);
+                            post(() -> {
+                                if (idx < getChildCount()) {
+                                    setCurrentPage(idx);
+                                }
+                            });
+                        }
+                        mLauncher.refreshEditModePageStrip();
+                        break;
                     }
+                    // Fork: tapping a page leaves edit mode with that page selected.
+                    if (i != getNextPage()) {
+                        setCurrentPage(i);
+                    }
+                    mLauncher.getStateManager().goToState(NORMAL);
                     break;
                 }
             }

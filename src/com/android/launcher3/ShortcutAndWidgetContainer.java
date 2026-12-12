@@ -217,7 +217,31 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                 lp.height = Math.max(1, lp.height - (minY - lp.y));
                 lp.y = minY;
             }
+            // Same at the bottom: never go past the page, or the strip down to the hotseat.
+            if (getHeight() > 0 && getParent() instanceof CellLayout c3) {
+                int maxBottom = getHeight() + bottomOverhangLimit(c3);
+                if (lp.y + lp.height > maxBottom) {
+                    lp.height = Math.max(1, maxBottom - lp.y);
+                }
+            }
         }
+    }
+
+    /**
+     * Fork: how far (px) a widget may extend below this container: the page's bottom padding, or
+     * the empty strip down to the hotseat. Uses layout coordinates so page swipes can't change it.
+     */
+    private int bottomOverhangLimit(CellLayout cl) {
+        int extra = cl.getPaddingBottom();
+        if (mActivity instanceof Launcher launcher && launcher.getHotseat() != null
+                && getHeight() > 0 && cl.getParent() instanceof View ws
+                && ws.getParent() == launcher.getHotseat().getParent()) {
+            int contBottom = ws.getTop() + cl.getTop() + getTop() + getHeight();
+            int gap = launcher.getHotseat().getTop() - contBottom
+                    - Math.round(4 * getResources().getDisplayMetrics().density);
+            extra = Math.max(extra, gap);
+        }
+        return extra;
     }
 
     private void applyNoMarginBleed(View child, CellLayoutLayoutParams lp) {
@@ -246,17 +270,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             lp.height += cl.getPaddingTop();
         }
         if (cellY + lp.cellVSpan >= mCountY) {
-            int extra = cl.getPaddingBottom();
-            // Also use the empty strip between the page and the hotseat. Uses layout
-            // coordinates (not window/screen ones) so page swipes can't change the result.
-            if (mActivity instanceof Launcher launcher && launcher.getHotseat() != null
-                    && getHeight() > 0 && cl.getParent() instanceof View ws
-                    && ws.getParent() == launcher.getHotseat().getParent()) {
-                int contBottom = ws.getTop() + cl.getTop() + getTop() + getHeight();
-                int gap = launcher.getHotseat().getTop() - contBottom
-                        - Math.round(4 * getResources().getDisplayMetrics().density);
-                extra = Math.max(extra, gap);
-            }
+            int extra = bottomOverhangLimit(cl);
             lp.height += extra;
         }
     }
@@ -307,6 +321,19 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                             ? dp.workspaceCellPaddingXPx
                             : (int) (dp.edgeMarginPx / 2f);
             child.setPadding(cellPaddingX, cellPaddingY, cellPaddingX, 0);
+            if (child instanceof BubbleTextView && mContainerType != HOTSEAT) {
+                BubbleTextView btv = (BubbleTextView) child;
+                int extra = btv.getForkExtraLineHeight();
+                if (extra > 0) {
+                    // Fork (two-line labels): use the full width for the label, move the icon up
+                    // to make room for the second line, and borrow only what is still missing
+                    // from the gap to the next row.
+                    int shift = Math.min(cellPaddingY, extra);
+                    int sidePad = Math.round(2 * child.getResources().getDisplayMetrics().density);
+                    child.setPadding(sidePad, cellPaddingY - shift, sidePad, 0);
+                    lp.height += extra - shift;
+                }
+            }
         }
         int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY);
         int childheightMeasureSpec = MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY);

@@ -49,6 +49,7 @@ import android.content.res.TypedArray;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
@@ -1075,8 +1076,94 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
         mCenterVertically = centerVertically;
     }
 
+    // Fork: long app names on the home screen (0 = one line, 1 = two lines, 2 = shrink to fit).
+    private float mForkBaseTextSize = 0f;
+    private float mForkAppliedTextSize = 0f;
+    private boolean mForkTwoLinesApplied = false;
+    private boolean mForkStyled = false;
+    private int mForkOrigDrawablePadding = 0;
+    private Typeface mForkOrigTypeface = null;
+    private float mForkOrigSpacing = 0f;
+    private final Paint mForkPaint = new Paint();
+
+    /** Fork: extra height this icon needs for its second label line (0 when not in that mode). */
+    public int getForkExtraLineHeight() {
+        if (mDisplay != DISPLAY_WORKSPACE && mDisplay != DISPLAY_FOLDER) {
+            return 0;
+        }
+        if (PreferenceCacheExtensionsKt.firstCached(pref2.getHomeLabelMode()) != 1) {
+            return 0;
+        }
+        return getLineHeight();
+    }
+
+    private void forkApplyLabelMode(int widthMeasureSpec) {
+        int mode = PreferenceCacheExtensionsKt.firstCached(pref2.getHomeLabelMode());
+        CharSequence text = getText();
+
+        // Two lines.
+        if (mode == 1) {
+            if (!mForkTwoLinesApplied) {
+                mForkTwoLinesApplied = true;
+                setSingleLine(false);
+                setMaxLines(2);
+                // Tighter lines and a smaller icon-to-label gap leave breathing room before the
+                // icon in the next row.
+                setLineSpacing(0f, 0.8f);
+                mForkOrigDrawablePadding = getCompoundDrawablePadding();
+                setCompoundDrawablePadding(Math.max(0, mForkOrigDrawablePadding
+                        - Math.round(8 * getResources().getDisplayMetrics().density)));
+            }
+        } else if (mForkTwoLinesApplied) {
+            mForkTwoLinesApplied = false;
+            setSingleLine(true);
+            setMaxLines(1);
+            setLineSpacing(0f, 1f);
+            setCompoundDrawablePadding(mForkOrigDrawablePadding);
+        }
+
+        // Shrink to fit (only names that do not fit get smaller, bolder and tighter).
+        float cur = getTextSize();
+        if (mForkBaseTextSize == 0f || (Math.abs(cur - mForkAppliedTextSize) > 0.5f)) {
+            mForkBaseTextSize = cur;
+            mForkAppliedTextSize = cur;
+        }
+        boolean shrink = false;
+        float target = mForkBaseTextSize;
+        if ((mode == 2 || mode == 1) && text != null && text.length() > 0) {
+            float avail = MeasureSpec.getSize(widthMeasureSpec)
+                    - getCompoundPaddingLeft() - getCompoundPaddingRight();
+            mForkPaint.set(getPaint());
+            mForkPaint.setTextSize(mForkBaseTextSize);
+            // One line: the whole name must fit. Two lines: only the longest word has to fit,
+            // so words are never split in the middle.
+            String fitText = text.toString();
+            if (mode == 1) {
+                String longest = "";
+                for (String word : fitText.split("\\s+")) {
+                    if (word.length() > longest.length()) {
+                        longest = word;
+                    }
+                }
+                fitText = longest;
+            }
+            float w = mForkPaint.measureText(fitText);
+            if (avail > 0 && w > avail) {
+                shrink = true;
+                target = Math.max(mForkBaseTextSize * 0.8f, mForkBaseTextSize * avail / w);
+            }
+        }
+        if (Math.abs(target - cur) > 0.5f) {
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, target);
+            mForkAppliedTextSize = getTextSize();
+        }
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (mDisplay == DISPLAY_WORKSPACE || mDisplay == DISPLAY_FOLDER) {
+            forkApplyLabelMode(widthMeasureSpec);
+        }
         int height = MeasureSpec.getSize(heightMeasureSpec);
         if (mCenterVertically) {
             Paint.FontMetrics fm = getPaint().getFontMetrics();

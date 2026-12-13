@@ -233,6 +233,50 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                     lp.height = Math.min(lp.height, maxBottom - lp.y);
                 }
             }
+            if (l < 0 || t < 0 || r < 0 || b < 0) {
+                trimOverhang(child, lp);
+            }
+        }
+    }
+
+    /**
+     * Fork: a widget stretched past its own cells gives that space back while something sits
+     * there. The stored size is untouched, so it grows again once the neighbour leaves.
+     */
+    private void trimOverhang(View widget, CellLayoutLayoutParams lp) {
+        int ownX = lp.useTmpCoords ? lp.getTmpCellX() : lp.getCellX();
+        int ownY = lp.useTmpCoords ? lp.getTmpCellY() : lp.getCellY();
+        for (int i = 0; i < getChildCount(); i++) {
+            View other = getChildAt(i);
+            if (other == widget || other.getVisibility() == GONE) continue;
+            CellLayoutLayoutParams o = (CellLayoutLayoutParams) other.getLayoutParams();
+            int x = o.useTmpCoords ? o.getTmpCellX() : o.getCellX();
+            int y = o.useTmpCoords ? o.getTmpCellY() : o.getCellY();
+            boolean toRight = x >= ownX + lp.cellHSpan, toLeft = x + o.cellHSpan <= ownX;
+            boolean under = y >= ownY + lp.cellVSpan, over = y + o.cellVSpan <= ownY;
+            if (invertLayoutHorizontally()) {
+                x = mCountX - x - o.cellHSpan;
+                boolean swap = toRight;
+                toRight = toLeft;
+                toLeft = swap;
+            }
+            int left = x * (mCellWidth + mBorderSpace.x);
+            int top = y * (mCellHeight + mBorderSpace.y);
+            int right = left + o.cellHSpan * mCellWidth + (o.cellHSpan - 1) * mBorderSpace.x;
+            int bottom = top + o.cellVSpan * mCellHeight + (o.cellVSpan - 1) * mBorderSpace.y;
+            int cutX = toRight ? lp.x + lp.width - left : toLeft ? right - lp.x : 0;
+            int cutY = under ? lp.y + lp.height - top : over ? bottom - lp.y : 0;
+            boolean hitsX = lp.x < right && lp.x + lp.width > left;
+            boolean hitsY = lp.y < bottom && lp.y + lp.height > top;
+            if (!hitsX || !hitsY) continue;
+            // Diagonal neighbour: take the smaller cut.
+            if (cutX > 0 && (cutY <= 0 || cutX <= cutY)) {
+                lp.width -= cutX;
+                if (toLeft) lp.x = right;
+            } else if (cutY > 0) {
+                lp.height -= cutY;
+                if (over) lp.y = bottom;
+            }
         }
     }
 

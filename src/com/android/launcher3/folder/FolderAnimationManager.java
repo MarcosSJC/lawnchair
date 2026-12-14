@@ -183,7 +183,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 - paddingOffsetX - previewItemOffsetX;
         int initialY = folderIconPos.top + mFolder.getPaddingTop()
                 + Math.round(mPreviewBackground.getOffsetY() * scaleRelativeToDragLayer)
-                - paddingOffsetY;
+                - paddingOffsetY - mFolder.getFooterHeight();
         final float xDistance = initialX - lp.x;
         final float yDistance = initialY - lp.y;
 
@@ -200,6 +200,9 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 paddingOffsetY,
                 Math.round((totalOffsetX + initialSize)),
                 Math.round((paddingOffsetY + initialSize)));
+        // Fork: in folder coordinates the icons start below the name bar.
+        Rect folderStartRect = new Rect(startRect);
+        folderStartRect.offset(0, mFolder.getFooterHeight());
         Rect endRect = new Rect(0, 0, lp.width, lp.height);
         float finalRadius = mFolderBackground.getCornerRadius();
 
@@ -246,7 +249,7 @@ public class FolderAnimationManager implements FolderAnimationCreator {
         ShapeDelegate shapeDelegate = ThemeManager.INSTANCE.get(mContext).getFolderShape();
         // Create reveal animator for the folder background
         play(a, shapeDelegate.createRevealAnimator(
-                mFolder, startRect, endRect, finalRadius, !mIsOpening));
+                mFolder, folderStartRect, endRect, finalRadius, !mIsOpening));
 
         int page = mIsOpening ? mContent.getCurrentPage() : mContent.getDestinationPage();
         if (Utilities.isRtl(mContext.getResources())) {
@@ -272,11 +275,9 @@ public class FolderAnimationManager implements FolderAnimationCreator {
                 mIsOpening ? FOLDER_NAME_ALPHA_DURATION : 0,
                 mIsOpening ? mDuration - FOLDER_NAME_ALPHA_DURATION : FOLDER_NAME_ALPHA_DURATION);
 
-        // Translate the footer so that it tracks the bottom of the content.
-        float normalHeight = mFolder.getContentAreaHeight();
-        float scaledHeight = normalHeight * initialScale;
-        float diff = normalHeight - scaledHeight;
-        play(a, getAnimator(mFolder.mFooter, View.TRANSLATION_Y, -diff, 0f));
+        // Fork: the name bar is on top; keep it touching the top of the scaled content.
+        float gap = mFolder.getFooterHeight() * (1 - initialScale);
+        play(a, getAnimator(mFolder.mFooter, View.TRANSLATION_Y, gap, 0f));
 
         // Animate the elevation midway so that the shadow is not noticeable in the background.
         int midDuration = mDuration / 2;

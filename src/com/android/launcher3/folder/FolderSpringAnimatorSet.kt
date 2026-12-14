@@ -231,7 +231,8 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
                 startDelay = 0,
                 stiffness = STIFFNESS_SHAPE_POSITION,
                 damping = DAMPING_SHAPE_POSITION,
-                startValue = -(animationData.contentHeightDifference),
+                // Fork: the name bar is on top; keep it touching the scaled content.
+                startValue = folder.footerHeight * (1 - animationData.initialFolderScale),
                 endValue = 0f,
                 minVisibleChange = MIN_VISIBLE_CHANGE_PIXELS,
                 property = VIEW_TRANSLATE_Y,

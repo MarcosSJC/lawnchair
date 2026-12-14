@@ -21,13 +21,7 @@
     android:defaultFocusHighlightEnabled="false"
     android:orientation="vertical" >
 
-    <com.android.launcher3.folder.FolderPagedView
-        android:id="@+id/folder_content"
-        android:clipToPadding="false"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        launcher:pageIndicator="@+id/folder_page_indicator" />
-
+    <!-- Fork: the name bar sits above the icons. -->
     <LinearLayout
         android:id="@+id/folder_footer"
         android:layout_width="match_parent"
@@ -77,5 +71,12 @@
             />
 
     </LinearLayout>
+
+    <com.android.launcher3.folder.FolderPagedView
+        android:id="@+id/folder_content"
+        android:clipToPadding="false"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        launcher:pageIndicator="@+id/folder_page_indicator" />
 
 </com.android.launcher3.folder.Folder>

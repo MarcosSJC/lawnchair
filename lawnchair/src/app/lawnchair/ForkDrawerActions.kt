@@ -69,6 +69,13 @@ object ForkDrawerActions {
         toast(context, "Removido da pasta$note")
     }
 
+    @JvmStatic
+    fun renameFolder(context: Context, folderId: Int, title: String) {
+        MainScope().launch {
+            FolderService.INSTANCE.get(context).renameFolderInfo(folderId, title)
+        }
+    }
+
     fun confirmDeleteFolder(context: Context, folderId: Int, title: CharSequence?) {
         val name = title?.toString()?.ifBlank { null } ?: "Pasta"
         AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Dialog_Alert)

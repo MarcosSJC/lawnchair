@@ -346,6 +346,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mContent = findViewById(R.id.folder_content);
         mContent.setPadding(paddingLeftRight, dp.folderContentPaddingTop, paddingLeftRight, 0);
         mContent.setFolder(this);
+        // Fork: the name is on top, so the icons need their own breathing room at the bottom.
+        setPadding(0, 0, 0, dp.folderContentPaddingTop);
 
         mPageIndicator = findViewById(R.id.folder_page_indicator);
         mFooter = findViewById(R.id.folder_footer);
@@ -593,6 +595,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         }
         mInfo.setTitle(newTitle, getModelWriter());
         mFolderIcon.onTitleChanged(newTitle);
+        // Fork: drawer folders live in their own database, which ModelWriter does not reach.
+        if (isInAppDrawer() && mInfo.id != ItemInfo.NO_ID) {
+            app.lawnchair.ForkDrawerActions.renameFolder(getContext(), mInfo.id, newTitle);
+        }
 
         if (TextUtils.isEmpty(mInfo.title)) {
             mFolderName.setHint(R.string.folder_hint_text);
@@ -639,8 +645,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
                 if (keyboardInsets.bottom > folderHeightFromBottom) {
                     // Translate this folder above the keyboard, then add the folder name's padding
-                    this.setTranslationY(folderHeightFromBottom - keyboardInsets.bottom
-                        - mFolderName.getPaddingBottom());
+                    this.setTranslationY(keepNameOnScreen(folderHeightFromBottom
+                        - keyboardInsets.bottom - mFolderName.getPaddingBottom()));
                 }
             }
         } catch (Throwable t) {
@@ -652,13 +658,20 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
                 if (keyboardInsets.bottom > folderHeightFromBottom) {
                     // Translate this folder above the keyboard, then add the folder name's padding
-                    this.setTranslationY(folderHeightFromBottom - keyboardInsets.bottom
-                        - mFolderName.getPaddingBottom());
+                    this.setTranslationY(keepNameOnScreen(folderHeightFromBottom
+                        - keyboardInsets.bottom - mFolderName.getPaddingBottom()));
                 }
             }
         }
 
         return windowInsets;
+    }
+
+    /** Fork: moving above the keyboard must not push the name (on top) off the screen. */
+    private float keepNameOnScreen(float translation) {
+        BaseDragLayer.LayoutParams lp = (BaseDragLayer.LayoutParams) getLayoutParams();
+        int top = mActivityContext.getDeviceProfile().getInsets().top;
+        return Math.max(translation, Math.min(0, top - lp.y));
     }
 
     public FolderIcon getFolderIcon() {
@@ -1213,7 +1226,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     private int getTargetRank(DragObject d, float[] recycle) {
         recycle = d.getVisualCenter(recycle);
         return mContent.findNearestArea(
-                (int) recycle[0] - getPaddingLeft(), (int) recycle[1] - getPaddingTop());
+                (int) recycle[0] - getPaddingLeft(),
+                (int) recycle[1] - getPaddingTop() - getFooterHeight());
     }
 
     @Override

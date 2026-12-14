@@ -103,7 +103,9 @@ data class FolderAnimationData(
                 ((folderIconWorkspacePosition.top +
                     paddingTop +
                     Math.round(previewBackground.offsetY * scaleRelativeToDragLayer)) -
-                    contentOffsetY)
+                    contentOffsetY -
+                    // Fork: the name bar sits above the content.
+                    getFooterHeight())
 
             // Get scaled height of content and radius of background
             val scaledContentHeight = contentAreaHeight.toFloat() * initialFolderScale

@@ -62,6 +62,8 @@ data class ClipRevealData(
                         Math.round((previewOffsetX + initialFolderSize)),
                         Math.round((contentOffsetY + initialFolderSize)),
                     )
+                // Fork: in folder coordinates the icons start below the name bar.
+                val folderStartRect = Rect(backgroundStartRect).apply { offset(0, footerHeight) }
                 val backgroundEndRect = Rect(0, 0, layoutParams.width, layoutParams.height)
                 val finalBackgroundRadius = folderBackground.cornerRadius
 
@@ -91,7 +93,7 @@ data class ClipRevealData(
                 return ClipRevealData(
                     isOpening = folderAnimationData.isOpening,
                     shapeDelegate = shapeDelegate,
-                    backgroundStartRect = backgroundStartRect,
+                    backgroundStartRect = folderStartRect,
                     backgroundEndRect = backgroundEndRect,
                     contentStart = contentStart,
                     contentEnd = contentEnd,

@@ -41,7 +41,9 @@ object ForkDrawerActions {
             return
         }
         MainScope().launch {
+            val byName = java.text.Collator.getInstance()
             val folders = FolderService.INSTANCE.get(context).getFoldersFlow().first()
+                .sortedWith { a, b -> byName.compare(a.title, b.title) }
             if (folders.isEmpty()) {
                 toast(context, "Ainda não há pastas na gaveta. Use Selecionar > Criar pasta.")
                 return@launch

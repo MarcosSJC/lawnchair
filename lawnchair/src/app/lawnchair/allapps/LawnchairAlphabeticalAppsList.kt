@@ -111,7 +111,9 @@ class LawnchairAlphabeticalAppsList<T>(
                 position++
             }
         } else {
-            folderList.forEach { folderEntry ->
+            // Fork: drawer folders always go in name order (accents and case aside).
+            val byName = java.text.Collator.getInstance()
+            folderList.sortedWith { a, b -> byName.compare(a.title, b.title) }.forEach { folderEntry ->
                 val resolvedApps = folderEntry.itemComponentKeys.mapNotNull { keyString ->
                     val componentKey = ComponentKey.fromString(keyString) ?: return@mapNotNull null
                     appsStore.getApp(componentKey) as? AppInfo

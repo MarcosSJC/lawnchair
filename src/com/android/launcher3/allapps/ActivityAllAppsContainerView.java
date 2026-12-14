@@ -1470,6 +1470,15 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         }
     }
 
+    /** Fork: height the selection card takes at the bottom, so the last apps can scroll above it. */
+    private int mForkBottomSpace;
+
+    public void setForkBottomSpace(int space) {
+        if (space == mForkBottomSpace) return;
+        mForkBottomSpace = space;
+        mAH.forEach(AdapterHolder::applyPadding);
+    }
+
     private void applyAdapterSideAndBottomPaddings(DeviceProfile grid) {
         int bottomPadding = Math.max(mInsets.bottom, mNavBarScrimHeight);
         mAH.forEach(adapterHolder -> {
@@ -1898,7 +1907,7 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                     bottomOffset += mSearchContainer.getHeight();
                 }
                 mRecyclerView.setPadding(mPadding.left, mPadding.top, mPadding.right,
-                        mPadding.bottom + bottomOffset);
+                        Math.max(mPadding.bottom + bottomOffset, mForkBottomSpace));
             }
         }
 

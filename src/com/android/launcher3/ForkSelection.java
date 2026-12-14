@@ -260,6 +260,7 @@ public class ForkSelection {
             mBar = null;
             mActions = null;
         }
+        mLauncher.getAppsView().setForkBottomSpace(0);
         refresh();
     }
 
@@ -679,6 +680,9 @@ public class ForkSelection {
         lp.leftMargin = (int) (12 * d);
         lp.rightMargin = (int) (12 * d);
         lp.bottomMargin = (int) (16 * d);
+        // The card grows and shrinks with the buttons it shows; keep the drawer clear of it.
+        bar.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) ->
+                v.post(this::keepDrawerClear));
         mLauncher.getDragLayer().addView(bar, lp);
         mBar = bar;
         fillActions();
@@ -769,6 +773,16 @@ public class ForkSelection {
             }
         }
         return null;
+    }
+
+    /** Lets the drawer scroll until its last row ends above the card. */
+    private void keepDrawerClear() {
+        if (mBar == null) return;
+        DragLayer.LayoutParams lp = (DragLayer.LayoutParams) mBar.getLayoutParams();
+        float d = mLauncher.getResources().getDisplayMetrics().density;
+        int space = mDrawer && lp.gravity == Gravity.BOTTOM
+                ? mLauncher.getDragLayer().getHeight() - mBar.getTop() + (int) (8 * d) : 0;
+        mLauncher.getAppsView().setForkBottomSpace(space);
     }
 
     /** A tall card over a tall folder moves to the top of the screen instead. */

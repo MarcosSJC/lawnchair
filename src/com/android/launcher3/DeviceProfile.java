@@ -1517,6 +1517,21 @@ public class DeviceProfile {
         if (scale < 1f) {
             updateFolderCellSize(scale, res);
         }
+        compactFolder();
+    }
+
+    /**
+     * Fork: folder cells followed the home grid, which leaves big gaps inside an open folder.
+     * Each row now takes just its icon and a label of up to two lines.
+     */
+    private void compactFolder() {
+        int textHeight = Utilities.calculateTextHeight(folderChildTextSizePx);
+        folderCellHeightPx = Math.min(folderCellHeightPx, folderChildIconSizePx
+                + folderChildDrawablePaddingPx + 2 * textHeight + pxFromDp(8, mMetrics));
+        folderCellLayoutBorderSpacePx = new Point(folderCellLayoutBorderSpacePx.x,
+                Math.min(folderCellLayoutBorderSpacePx.y, pxFromDp(4, mMetrics)));
+        folderContentPaddingTop = Math.min(folderContentPaddingTop, pxFromDp(8, mMetrics));
+        folderFooterHeightPx = Math.min(folderFooterHeightPx, pxFromDp(48, mMetrics));
     }
 
     private void updateFolderCellSize(float scale, Resources res) {

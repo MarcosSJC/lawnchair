@@ -861,4 +861,5 @@ Essa nova versão é atualização Major e pode ser menos estável\".</string>
     <string name="enable_cover_mode">Ativar modo tampa</string>
     <string name="disable_cover_mode">Desativar modo tampa</string>
     <string name="launch_cover_app">Abrir app da tampa</string>
+    <string name="folder_hint_text">Toque para nomear</string>
 </resources>

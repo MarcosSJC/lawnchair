@@ -1530,26 +1530,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     }
 
     /**
-     * If the Folder Title has less than 100dp of available width, we hide it. The reason we do this
-     * calculation in onSizeChange is because this callback is called 1x when the folder is opened.
-     * <p>
-     * The PageIndicator and the Folder Title share the same horizontal linear layout, but both
-     * are dynamically sized. Therefore, we are setting visibility of the folder title AFTER the
-     * layout is measured.
-     */
-    @Override
-    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
-        super.onSizeChanged(w, h, oldw, oldh);
-        int minTitleWidth = getResources().getDimensionPixelSize(R.dimen.folder_title_min_width);
-        if (enableLauncherVisualRefresh() && mFolderName.getMeasuredWidth() < minTitleWidth) {
-            ((MarginLayoutParams) mFolderName.getLayoutParams()).setMarginEnd(0);
-            // The post is necessary for margins to be recalculated. RTL UI is shifted otherwise.
-            mFolderName.post(() -> mFolderName.setVisibility(View.GONE));
-            mFooter.setGravity(Gravity.END);
-        }
-    }
-
-    /**
      * Rearranges the children based on their rank.
      */
     public void rearrangeChildren() {

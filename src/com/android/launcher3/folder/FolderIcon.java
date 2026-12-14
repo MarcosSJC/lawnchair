@@ -227,7 +227,7 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         icon.mFolderName.setCompoundDrawablePadding(0);
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) icon.mFolderName.getLayoutParams();
         if (folderInfo.container == ItemInfo.NO_ID) {
-            lp.topMargin = grid.getAllAppsProfile().getIconSizePx() + grid.getAllAppsProfile().getIconDrawablePaddingPx();
+            lp.topMargin = grid.getAllAppsProfile().getIconSizePx() + forkDrawerLabelGap(activity.asContext(), grid);
             icon.mBackground = new PreviewBackground(activity.getDragLayer().getContext());
             icon.mPreviewLayoutRule.setCenterSingleItem(true);
         } else {
@@ -716,7 +716,17 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         boolean shouldCenterIcon = mActivity.getDeviceProfile().iconCenterVertically;
-        if (shouldCenterIcon) {
+        if (isInAppDrawer()) {
+            // Fork: the same top as the app icons of the drawer, whatever the length of the name.
+            DeviceProfile grid = mActivity.getDeviceProfile();
+            Paint.FontMetrics fm = mFolderName.getPaint().getFontMetrics();
+            int used = grid.getAllAppsProfile().getIconSizePx()
+                    + forkDrawerLabelGap(getContext(), grid)
+                    + (int) Math.ceil(fm.bottom - fm.top);
+            setPadding(getPaddingLeft(),
+                    Math.max(0, (MeasureSpec.getSize(heightMeasureSpec) - used) / 2),
+                    getPaddingRight(), getPaddingBottom());
+        } else if (shouldCenterIcon) {
             int iconSize = mActivity.getDeviceProfile().iconSizePx;
             Paint.FontMetrics fm = mFolderName.getPaint().getFontMetrics();
             int cellHeightPx = iconSize + mFolderName.getCompoundDrawablePadding()
@@ -725,6 +735,16 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                     - cellHeightPx) / 2, getPaddingRight(), getPaddingBottom());
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+    }
+
+    /** Fork: icon to label gap of the drawer apps; two-line names tighten it (BubbleTextView). */
+    private static int forkDrawerLabelGap(Context context, DeviceProfile grid) {
+        int gap = grid.getAllAppsProfile().getIconDrawablePaddingPx();
+        boolean twoLines = app.lawnchair.preferences2.PreferenceCacheExtensionsKt.firstCached(
+                app.lawnchair.preferences2.PreferenceManager2.getInstance(context)
+                        .getHomeLabelMode()) == 1;
+        return twoLines ? Math.max(0,
+                gap - Math.round(8 * context.getResources().getDisplayMetrics().density)) : gap;
     }
 
     /** Sets the visibility of the icon's title text */

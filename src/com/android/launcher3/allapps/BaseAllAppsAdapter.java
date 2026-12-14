@@ -380,6 +380,12 @@ public abstract class BaseAllAppsAdapter<T extends Context & ActivityContext> ex
                 FolderIcon folderIcon = FolderIcon.inflateFolderAndIcon(
                         R.layout.all_apps_folder_icon, mActivityContext, container, folderInfo);
                 folderIcon.setOnLongClickListener(mOnIconLongClickListener);
+                // Fork: centring the whole item made a folder with a two-line name sit higher
+                // than its neighbours. Fill the cell so the icon has a fixed height in it.
+                FrameLayout.LayoutParams folderLp =
+                        (FrameLayout.LayoutParams) folderIcon.getLayoutParams();
+                folderLp.gravity = android.view.Gravity.TOP;
+                folderLp.height = ViewGroup.LayoutParams.MATCH_PARENT;
                 container.addView(folderIcon);
                 break;
             default:

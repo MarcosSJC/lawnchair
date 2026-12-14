@@ -1521,17 +1521,20 @@ public class DeviceProfile {
     }
 
     /**
-     * Fork: folder cells followed the home grid, which leaves big gaps inside an open folder.
-     * Each row now takes just its icon and a label of up to two lines.
+     * Fork: an open folder laid out like One UI's, with icons as large as the home ones, one line
+     * of label and no gaps between rows.
      */
     private void compactFolder() {
-        int textHeight = Utilities.calculateTextHeight(folderChildTextSizePx);
-        folderCellHeightPx = Math.min(folderCellHeightPx, folderChildIconSizePx
-                + folderChildDrawablePaddingPx + 2 * textHeight + pxFromDp(8, mMetrics));
-        folderCellLayoutBorderSpacePx = new Point(folderCellLayoutBorderSpacePx.x,
-                Math.min(folderCellLayoutBorderSpacePx.y, pxFromDp(4, mMetrics)));
-        folderContentPaddingTop = Math.min(folderContentPaddingTop, pxFromDp(8, mMetrics));
-        folderFooterHeightPx = Math.min(folderFooterHeightPx, pxFromDp(48, mMetrics));
+        folderChildIconSizePx = iconSizePx;
+        folderChildDrawablePaddingPx = pxFromDp(4, mMetrics);
+        maxFolderChildTextLineCount = 1;
+        folderCellWidthPx = folderChildIconSizePx + pxFromDp(19, mMetrics);
+        folderCellHeightPx = folderChildIconSizePx + folderChildDrawablePaddingPx
+                + Utilities.calculateTextHeight(folderChildTextSizePx) + pxFromDp(8, mMetrics);
+        folderCellLayoutBorderSpacePx = new Point(0, 0);
+        folderContentPaddingLeftRight = pxFromDp(8, mMetrics);
+        folderContentPaddingTop = pxFromDp(2, mMetrics);
+        folderFooterHeightPx = pxFromDp(56, mMetrics);
     }
 
     private void updateFolderCellSize(float scale, Resources res) {

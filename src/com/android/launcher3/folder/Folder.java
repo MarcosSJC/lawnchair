@@ -346,8 +346,6 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mContent = findViewById(R.id.folder_content);
         mContent.setPadding(paddingLeftRight, dp.folderContentPaddingTop, paddingLeftRight, 0);
         mContent.setFolder(this);
-        // Fork: the name is on top, so the icons need their own breathing room at the bottom.
-        setPadding(0, 0, 0, dp.folderContentPaddingTop);
 
         mPageIndicator = findViewById(R.id.folder_page_indicator);
         mFooter = findViewById(R.id.folder_footer);
@@ -356,7 +354,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (Flags.enableLauncherVisualRefresh()) {
             mFolderName.setTypeface(Typeface.create("google-sans-flex", Typeface.NORMAL));
         }
-        mFolderName.setTextSize(TypedValue.COMPLEX_UNIT_PX, dp.folderLabelTextSizePx);
+        // Fork: a large title, as in One UI.
+        mFolderName.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         mFolderName.setOnBackKeyListener(this);
         mFolderName.setOnEditorActionListener(this);
         mFolderName.setSelectAllOnFocus(true);
@@ -943,39 +942,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
             }
         });
 
-        // Footer animation
-        if (mContent.getPageCount() > 1 && !mInfo.hasOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION)) {
-            int footerWidth = mContent.getDesiredWidth()
-                    - mFooter.getPaddingLeft() - mFooter.getPaddingRight();
-
-            float textWidth = mFolderName.getPaint().measureText(mFolderName.getText().toString());
-            float translation = (footerWidth - textWidth) / 2;
-            mFolderName.setTranslationX(mContent.mIsRtl ? -translation : translation);
-            mPageIndicator.prepareEntryAnimation();
-
-            // Do not update the flag if we are in drag mode. The flag will be updated, when we
-            // actually drop the icon.
-            final boolean updateAnimationFlag = !mIsDragInProgress;
-            animatorSet.addListener(new AnimatorListenerAdapter() {
-
-                @SuppressLint("InlinedApi")
-                @Override
-                public void onAnimationEnd(Animator animation) {
-                    mFolderName.animate().setDuration(FOLDER_NAME_ANIMATION_DURATION)
-                            .translationX(0)
-                            .setInterpolator(AnimationUtils.loadInterpolator(
-                                    getContext(), android.R.interpolator.fast_out_slow_in));
-                    mPageIndicator.playEntryAnimation();
-
-                    if (updateAnimationFlag) {
-                        mInfo.setOption(FolderInfo.FLAG_MULTI_PAGE_ANIMATION, true,
-                                getModelWriter());
-                    }
-                }
-            });
-        } else {
-            mFolderName.setTranslationX(0);
-        }
+        // Fork: the name stays at the left, so there is no title slide on the first opening.
+        mFolderName.setTranslationX(0);
 
         mPageIndicator.stopAllAnimations();
 
@@ -1453,7 +1421,9 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         int centeredTop = centerY - height / 2;
 
         sTempRect.set(mActivityContext.getFolderBoundingBox());
-        int left = Utilities.boundToRange(centeredLeft, sTempRect.left, sTempRect.right - width);
+        // Fork: like One UI, the folder opens centred across the screen.
+        int left = Utilities.boundToRange((parent.getWidth() - width) / 2,
+                sTempRect.left, sTempRect.right - width);
         int top = Utilities.boundToRange(centeredTop, sTempRect.top, sTempRect.bottom - height);
         int[] inOutPosition = new int[]{left, top};
         mActivityContext.updateOpenFolderPosition(inOutPosition, sTempRect, width, height);
@@ -1483,7 +1453,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
     int getMaxContentAreaHeight() {
         DeviceProfile grid = mActivityContext.getDeviceProfile();
         return grid.getDeviceProperties().getAvailableHeightPx() - grid.getTotalWorkspacePadding().y
-                - getFooterHeight();
+                - getFooterHeight() - getDotsHeight();
     }
 
     @VisibleForTesting
@@ -1503,7 +1473,13 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     @VisibleForTesting
     int getFolderHeight(int contentAreaHeight) {
-        return getPaddingTop() + getPaddingBottom() + contentAreaHeight + getFooterHeight();
+        return getPaddingTop() + getPaddingBottom() + contentAreaHeight + getFooterHeight()
+                + getDotsHeight();
+    }
+
+    /** Fork: strip under the icons that holds the page dots. */
+    private int getDotsHeight() {
+        return (int) (24 * getResources().getDisplayMetrics().density);
     }
 
     @VisibleForTesting
@@ -1523,6 +1499,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         mFooter.measure(contentAreaWidthSpec,
                 MeasureSpec.makeMeasureSpec(mFooterHeight, MeasureSpec.EXACTLY));
+        // Fork: the page dots sit below the icons.
+        mPageIndicator.measure(
+                MeasureSpec.makeMeasureSpec(contentWidth, MeasureSpec.AT_MOST),
+                MeasureSpec.makeMeasureSpec(getDotsHeight(), MeasureSpec.EXACTLY));
 
         int folderWidth = getPaddingLeft() + getPaddingRight() + contentWidth;
         int folderHeight = getFolderHeight(contentHeight);

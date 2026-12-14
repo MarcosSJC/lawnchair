@@ -30,6 +30,8 @@ import android.view.ViewTreeObserver
 import android.window.SplashScreen
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.lifecycle.lifecycleScope
 import app.lawnchair.LawnchairApp.Companion.showQuickstepWarningIfNecessary
 import app.lawnchair.compat.LawnchairQuickstepCompat
@@ -55,6 +57,7 @@ import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.BubbleTextView
 import com.android.launcher3.GestureNavContract
+import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS_PREDICTION
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT_PREDICTION
@@ -157,9 +160,27 @@ class LawnchairLauncher : QuickstepLauncher() {
 
     val gestureController by unsafeLazy { GestureController(this) }
 
+    /** Fork: start with One UI's 3 x 4 folder grid. */
+    private fun forkApplyFolderGrid() {
+        val done = getSharedPreferences("fork_prefs", MODE_PRIVATE)
+        if (done.getBoolean("folder_grid_3x4", false)) return
+        lifecycleScope.launch {
+            preferenceManager2.preferencesDataStore.edit {
+                it[intPreferencesKey("folder_columns")] = 3
+            }
+            prefs.sp.edit().putInt("pref_folderRows", 4).apply()
+            done.edit().putBoolean("folder_grid_3x4", true).apply()
+            preferenceManager2.withFreshCache {
+                InvariantDeviceProfile.INSTANCE.get(this@LawnchairLauncher)
+                    .onPreferencesChanged(this@LawnchairLauncher)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         layoutInflater.factory2 = LawnchairLayoutFactory(this)
         super.onCreate(savedInstanceState)
+        forkApplyFolderGrid()
 
         prefs.launcherTheme.subscribeChanges(this, ::updateTheme)
         prefs.feedProvider.subscribeChanges(this, defaultOverlay::reconnect)

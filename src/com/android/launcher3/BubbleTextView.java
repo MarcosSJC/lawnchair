@@ -1115,7 +1115,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     /** Fork: the long-name setting applies on the home screen and in the app drawer alike. */
     private boolean forkUsesLabelMode() {
-        return mDisplay == DISPLAY_WORKSPACE || mDisplay == DISPLAY_FOLDER || forkInDrawer();
+        // Inside an open folder names stay on one line, as in One UI.
+        return mDisplay == DISPLAY_WORKSPACE || forkInDrawer();
     }
 
     private boolean forkInDrawer() {

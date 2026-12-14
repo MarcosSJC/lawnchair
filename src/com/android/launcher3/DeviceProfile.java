@@ -1521,20 +1521,19 @@ public class DeviceProfile {
     }
 
     /**
-     * Fork: an open folder laid out like One UI's, with icons as large as the home ones, one line
-     * of label and no gaps between rows.
+     * Fork: an open folder with One UI's measures, taken from a screenshot of it on the same
+     * phone: 68dp icons, 86dp between columns, 88dp between rows, one line of label.
      */
     private void compactFolder() {
-        folderChildIconSizePx = iconSizePx;
+        folderChildIconSizePx = pxFromDp(68, mMetrics);
         folderChildDrawablePaddingPx = pxFromDp(4, mMetrics);
         maxFolderChildTextLineCount = 1;
-        folderCellWidthPx = folderChildIconSizePx + pxFromDp(19, mMetrics);
-        folderCellHeightPx = folderChildIconSizePx + folderChildDrawablePaddingPx
-                + Utilities.calculateTextHeight(folderChildTextSizePx) + pxFromDp(8, mMetrics);
+        folderCellWidthPx = pxFromDp(86, mMetrics);
+        folderCellHeightPx = pxFromDp(88, mMetrics);
         folderCellLayoutBorderSpacePx = new Point(0, 0);
         folderContentPaddingLeftRight = pxFromDp(8, mMetrics);
         folderContentPaddingTop = pxFromDp(2, mMetrics);
-        folderFooterHeightPx = pxFromDp(56, mMetrics);
+        folderFooterHeightPx = pxFromDp(48, mMetrics);
     }
 
     private void updateFolderCellSize(float scale, Resources res) {

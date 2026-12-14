@@ -33,11 +33,14 @@ import android.graphics.drawable.Drawable;
 import android.provider.Settings;
 import android.util.ArrayMap;
 import android.util.AttributeSet;
+import android.util.Log;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.View.OnClickListener;
 import android.view.View.OnLongClickListener;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.annotation.Nullable;
@@ -92,6 +95,46 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
 
     public void setTargetRect(RectF targetRect) {
         mTargetRect = targetRect;
+    }
+
+    @Override
+    public void show() {
+        super.show();
+        keepAllItemsOnScreen();
+    }
+
+    /**
+     * The home menu (wallpaper carousel plus options) is tall, and ArrowPopup could squeeze it
+     * between the status bar and the finger, cutting off the last items. Position it using its
+     * full height instead: above the finger, else below it, and always inside the screen.
+     */
+    private void keepAllItemsOnScreen() {
+        if (Gravity.isVertical(mGravity)) {
+            return;
+        }
+        measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED);
+        int height = getMeasuredHeight();
+        BaseDragLayer<?> dragLayer = getPopupContainer();
+        Rect insets = dragLayer.getInsets();
+        Rect target = new Rect();
+        getTargetObjectLocation(target);
+        int offset = mArrowHeight + mArrowOffsetVertical;
+
+        int top = target.top - height - offset;
+        mIsAboveIcon = top >= insets.top;
+        if (!mIsAboveIcon) {
+            top = target.bottom + offset;
+        }
+        int maxTop = dragLayer.getHeight() - insets.bottom - height;
+        Log.d("ForkMenu", "height=" + height + " targetTop=" + target.top + " top=" + top
+                + " maxTop=" + maxTop);
+        top = Math.max(insets.top, Math.min(top, maxTop));
+
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();
+        lp.gravity = Gravity.TOP;
+        lp.topMargin = top;
+        lp.bottomMargin = 0;
+        setLayoutParams(lp);
     }
 
     @Override

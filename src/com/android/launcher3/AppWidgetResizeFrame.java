@@ -820,10 +820,6 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
 
         // We are done with resizing the widget. Save the widget size & position to LauncherModel
         resizeWidgetIfNeeded(true);
-        // Fork (free widgets): reserve only the cells the widget really covers now.
-        if (mLauncher.getWorkspace() != null) {
-            mLauncher.getWorkspace().forkFitCellsToWidget(mCellLayout, mWidgetView, true);
-        }
         mLauncher.getStatsLogManager()
                 .logger()
                 .withInstanceId(logInstanceId)

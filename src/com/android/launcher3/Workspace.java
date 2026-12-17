@@ -2606,9 +2606,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
                     if (forkFreeWidget) {
                         forkKeepDropOffset(dropTargetLayout, cell, lp);
-                        // The widget may now own other cells (see forkFitCellsToWidget).
-                        item.spanX = lp.cellHSpan;
-                        item.spanY = lp.cellVSpan;
                     }
 
                     if (container != CONTAINER_HOTSEAT
@@ -3051,7 +3048,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         android.util.Log.d("ForkFreeWidget", "drop dx=" + dx + " dy=" + dy);
         if (Math.abs(dx) < still && Math.abs(dy) < still) {
             container.setupLp(cell);
-            forkFitCellsToWidget(layout, cell, false);
             return;
         }
         container.setupLp(cell);
@@ -3077,93 +3073,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             info.setInsetPx(LauncherAppWidgetInfo.INSET_BOTTOM, b);
             container.setupLp(cell);
         }
-        forkFitCellsToWidget(layout, cell, false);
         cell.requestLayout();
-    }
-
-    /**
-     * Fork (free widgets): a widget reserves exactly the cells it covers on screen (a cell counts
-     * when its centre is under the widget), not the cells it had before it was shrunk or moved.
-     * The difference to those cells is kept in the insets, so the widget does not move.
-     *
-     * @param committed true when the widget already sits in the model (after a resize): its
-     *                  cells are re-marked and the database is updated here. On a drop the
-     *                  caller does both.
-     */
-    public void forkFitCellsToWidget(CellLayout layout, View cell, boolean committed) {
-        if (!(cell.getTag() instanceof LauncherAppWidgetInfo info)
-                || !(cell.getParent() instanceof ShortcutAndWidgetContainer container)
-                || mLauncher.isHotseatLayout(layout)) {
-            return;
-        }
-        CellLayoutLayoutParams lp = (CellLayoutLayoutParams) cell.getLayoutParams();
-        container.setupLp(cell);
-        Rect vis = new Rect(lp.x, lp.y, lp.x + lp.width, lp.y + lp.height);
-        if (vis.isEmpty()) return;
-        DeviceProfile dp = mLauncher.getDeviceProfile();
-        int[] cx = forkCover(vis.left, vis.right, layout.getCellWidth(),
-                dp.cellLayoutBorderSpacePx.x, layout.getCountX());
-        int[] cy = forkCover(vis.top, vis.bottom, layout.getCellHeight(),
-                dp.cellLayoutBorderSpacePx.y, layout.getCountY());
-        int ox = lp.getCellX(), oy = lp.getCellY(), osx = lp.cellHSpan, osy = lp.cellVSpan;
-        if (cx[0] == ox && cy[0] == oy && cx[1] == osx && cy[1] == osy) return;
-
-        if (committed) layout.markCellsAsUnoccupiedForView(cell);
-        if (!layout.isRegionVacant(cx[0], cy[0], cx[1], cy[1])) {
-            if (committed) layout.markCellsAsOccupiedForView(cell);
-            return;
-        }
-        int[] old = new int[4];
-        for (int s = 0; s < 4; s++) old[s] = info.getInsetPx(s);
-        lp.setCellX(cx[0]);
-        lp.setTmpCellX(cx[0]);
-        lp.setCellY(cy[0]);
-        lp.setTmpCellY(cy[0]);
-        lp.cellHSpan = cx[1];
-        lp.cellVSpan = cy[1];
-        Rect own = new Rect();
-        container.getCellRectNoInsets(cell, own);
-        int[] ins = {vis.left - own.left, vis.top - own.top,
-                own.right - vis.right, own.bottom - vis.bottom};
-        boolean fits = true;
-        for (int v : ins) fits &= Math.abs(v) <= 378; // largest inset the options field holds
-        if (!fits) {
-            lp.setCellX(ox);
-            lp.setTmpCellX(ox);
-            lp.setCellY(oy);
-            lp.setTmpCellY(oy);
-            lp.cellHSpan = osx;
-            lp.cellVSpan = osy;
-            container.setupLp(cell);
-            if (committed) layout.markCellsAsOccupiedForView(cell);
-            return;
-        }
-        for (int s = 0; s < 4; s++) info.setInsetPx(s, ins[s]);
-        android.util.Log.d("ForkFreeWidget", "fit " + ox + "," + oy + " " + osx + "x" + osy
-                + " -> " + cx[0] + "," + cy[0] + " " + cx[1] + "x" + cy[1]);
-        if (cx[1] != osx || cy[1] != osy) {
-            WidgetSizes.updateWidgetSizeRanges((AppWidgetHostView) cell, mLauncher, cx[1], cy[1]);
-        }
-        container.setupLp(cell);
-        cell.requestLayout();
-        if (committed) {
-            mLauncher.getModelWriter().modifyItemInDatabase(info, info.container, info.screenId,
-                    cx[0], cy[0], cx[1], cy[1]);
-            mLauncher.getModelWriter().updateItemInDatabase(info);
-            layout.markCellsAsOccupiedForView(cell);
-        }
-    }
-
-    /** Fork: first cell and cell count whose centres lie in [a, b) along one axis. */
-    private static int[] forkCover(int a, int b, int size, int gap, int count) {
-        int stride = size + gap;
-        int start = Math.max(0, (int) Math.ceil((a - size / 2f) / stride));
-        int end = Math.min(count - 1, (int) Math.floor((b - 1 - size / 2f) / stride));
-        if (end < start) {
-            int c = Math.round(((a + b) / 2f - size / 2f) / stride);
-            start = end = Math.max(0, Math.min(count - 1, c));
-        }
-        return new int[] {start, end - start + 1};
     }
 
     protected void manageReorderOnDragOver(DragObject d, float targetCellDistance,

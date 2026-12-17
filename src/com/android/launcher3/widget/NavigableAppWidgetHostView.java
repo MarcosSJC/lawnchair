@@ -47,6 +47,17 @@ public abstract class NavigableAppWidgetHostView extends AppWidgetHostView
 
     private float mScaleForReorderBounce = 1f;
 
+    /** Fork: part of the scale that comes from "Proporcional" (1 when off). */
+    private float mForkFit = 1f;
+
+    public void setForkFit(float fit) {
+        mForkFit = fit;
+    }
+
+    public float getForkFit() {
+        return mForkFit;
+    }
+
     @ViewDebug.ExportedProperty(category = "launcher")
     private boolean mChildrenFocused;
 

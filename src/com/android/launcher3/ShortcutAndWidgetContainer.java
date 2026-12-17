@@ -472,6 +472,7 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             float scaleX = appWidgetScale.x;
             float scaleY = appWidgetScale.y;
 
+            nahv.setForkFit(fit);
             nahv.setScaleToFit(Math.min(scaleX, scaleY) * fit);
             nahv.getTranslateDelegate().setTranslation(INDEX_WIDGET_CENTERING,
                     -(lp.width - (lp.width * scaleX)) / 2.0f - (childWidth - lp.width) / 2.0f,

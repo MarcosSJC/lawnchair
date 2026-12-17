@@ -163,7 +163,9 @@ public abstract class DragView<T extends Context & ActivityContext> extends Fram
             mContentViewParent.removeView(mContent);
         }
 
-        addView(content, new LayoutParams(width, height));
+        // Fork: a "Proporcional" widget is laid out bigger and scaled down, also while dragged.
+        float fit = forkFit(content);
+        addView(content, new LayoutParams(Math.round(width / fit), Math.round(height / fit)));
 
         // If there is already a scale set on the content, we don't want to clip the children.
         if (content.getScaleX() != 1 || content.getScaleY() != 1) {
@@ -501,10 +503,18 @@ public abstract class DragView<T extends Context & ActivityContext> extends Fram
      * <p>In the case of no change in the drop position, sets {@code reattachToPreviousParent} to
      * {@code true} to attach the {@link #mContent} back to its previous parent.
      */
+    private static float forkFit(View view) {
+        return view instanceof com.android.launcher3.widget.NavigableAppWidgetHostView widget
+                ? widget.getForkFit() : 1f;
+    }
+
     public void detachContentView(boolean reattachToPreviousParent) {
         if (mContent != null && mContentViewParent != null && mContentViewInParentViewIndex >= 0) {
             Picture picture = new Picture();
-            mContent.draw(picture.beginRecording(mWidth, mHeight));
+            Canvas recording = picture.beginRecording(mWidth, mHeight);
+            float fit = forkFit(mContent);
+            recording.scale(fit, fit);
+            mContent.draw(recording);
             picture.endRecording();
             View view = new View(mActivity);
             view.setBackground(new PictureDrawable(picture));

@@ -157,7 +157,9 @@ public class DragPreviewProvider {
         if (mView instanceof LauncherAppWidgetHostView) {
             // App widgets are technically scaled, but are drawn at their expected size -- so the
             // app widget scale should not affect the scale of the preview.
-            scale /= ((LauncherAppWidgetHostView) mView).getScaleToFit();
+            LauncherAppWidgetHostView widget = (LauncherAppWidgetHostView) mView;
+            // Fork: the "Proporcional" part is drawn by the drag view itself, keep it.
+            scale /= widget.getScaleToFit() / widget.getForkFit();
         }
 
         outPos[0] = Math.round(outPos[0] -
@@ -174,7 +176,9 @@ public class DragPreviewProvider {
         if (mView instanceof LauncherAppWidgetHostView) {
             // App widgets are technically scaled, but are drawn at their expected size -- so the
             // app widget scale should not affect the scale of the preview.
-            scale /= ((LauncherAppWidgetHostView) mView).getScaleToFit();
+            LauncherAppWidgetHostView widget = (LauncherAppWidgetHostView) mView;
+            // Fork: the "Proporcional" part is drawn by the drag view itself, keep it.
+            scale /= widget.getScaleToFit() / widget.getForkFit();
         }
 
         outPos[0] = Math.round(outPos[0]

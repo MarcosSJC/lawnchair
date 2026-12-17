@@ -656,7 +656,9 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     private static int getSpanIncrement(float deltaFrac, boolean startSide) {
         // Fork: span = cells needed to cover the dragged edge; the remainder becomes an inset.
         // Start edges (left/top) move opposite to the end edges, so they round the other way.
-        return startSide ? (int) Math.floor(deltaFrac + 0.03f) : (int) Math.ceil(deltaFrac - 0.03f);
+        // Fork (free widgets): the widget owns the cells it mostly covers; the remainder is
+        // stored as an inset, so a slightly smaller or bigger widget frees or takes no cell.
+        return (int) (Math.signum(deltaFrac) * Math.round(Math.abs(deltaFrac)));
     }
 
     /**

@@ -2526,7 +2526,21 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         .isRegionVacant(mTargetCell[0], mTargetCell[1], spanX, spanY);
                 returnToOriginalCellToPreventShuffling |= !selection.groupFits(dropTargetLayout);
                 int[] resultSpan = new int[2];
-                if (returnToOriginalCellToPreventShuffling) {
+                boolean forkFreeWidget = cell instanceof LauncherAppWidgetHostView
+                        && !hasMovedIntoHotseat;
+                if (forkFreeWidget && !returnToOriginalCellToPreventShuffling) {
+                    mTargetCell = dropTargetLayout.findNearestAreaIgnoreOccupied(
+                            (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
+                            spanX, spanY, mTargetCell);
+                    if (dropTargetLayout.isRegionVacant(mTargetCell[0], mTargetCell[1],
+                            spanX, spanY)) {
+                        resultSpan[0] = spanX;
+                        resultSpan[1] = spanY;
+                    } else {
+                        returnToOriginalCellToPreventShuffling = true;
+                        mTargetCell[0] = mTargetCell[1] = -1;
+                    }
+                } else if (returnToOriginalCellToPreventShuffling) {
                     mTargetCell[0] = mTargetCell[1] = -1;
                 } else {
                     mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
@@ -2581,6 +2595,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     lp.cellVSpan = item.spanY;
                     lp.isLockedToGrid = true;
 
+                    if (forkFreeWidget) {
+                        forkKeepDropOffset(dropTargetLayout, cell, lp);
+                    }
+
                     if (container != CONTAINER_HOTSEAT
                             && cell instanceof LauncherAppWidgetHostView) {
 
@@ -2591,6 +2609,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     }
                     mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
                             lp.getCellX(), lp.getCellY(), item.spanX, item.spanY);
+                    if (forkFreeWidget) {
+                        // Fork: the drop offset lives in the options (insets) column.
+                        mLauncher.getModelWriter().updateItemInDatabase(info);
+                    }
                     selection.onGroupDropped(dropTargetLayout, screenId,
                             new int[] {lp.getCellX(), lp.getCellY()}, droppedOnOriginalCell);
                 } else {
@@ -2990,11 +3012,79 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         }
     }
 
+    /**
+     * Fork (free widgets): keep the widget where the finger left it instead of snapping it to the
+     * cells. The offset is stored in the widget's insets. It is dropped again if the widget would
+     * then cover an icon or another widget.
+     */
+    private void forkKeepDropOffset(CellLayout layout, View cell, CellLayoutLayoutParams lp) {
+        if (!(cell.getTag() instanceof LauncherAppWidgetInfo info)
+                || !(cell.getParent() instanceof ShortcutAndWidgetContainer container)) {
+            return;
+        }
+        int[] center = new int[2];
+        layout.regionToCenterPoint(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan,
+                center);
+        int l = info.getInsetPx(LauncherAppWidgetInfo.INSET_LEFT);
+        int t = info.getInsetPx(LauncherAppWidgetInfo.INSET_TOP);
+        int r = info.getInsetPx(LauncherAppWidgetInfo.INSET_RIGHT);
+        int b = info.getInsetPx(LauncherAppWidgetInfo.INSET_BOTTOM);
+        final int max = 378; // largest inset the options field can hold
+        int dx = Math.round(mDragViewVisualCenter[0] - center[0] - (l - r) / 2f);
+        int dy = Math.round(mDragViewVisualCenter[1] - center[1] - (t - b) / 2f);
+        dx = Math.max(Math.max(-max - l, r - max), Math.min(dx, Math.min(max - l, r + max)));
+        dy = Math.max(Math.max(-max - t, b - max), Math.min(dy, Math.min(max - t, b + max)));
+        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) {
+            container.setupLp(cell);
+            return;
+        }
+        container.setupLp(cell);
+        int w0 = lp.width, h0 = lp.height;
+        info.setInsetPx(LauncherAppWidgetInfo.INSET_LEFT, l + dx);
+        info.setInsetPx(LauncherAppWidgetInfo.INSET_RIGHT, r - dx);
+        info.setInsetPx(LauncherAppWidgetInfo.INSET_TOP, t + dy);
+        info.setInsetPx(LauncherAppWidgetInfo.INSET_BOTTOM, b - dy);
+        container.setupLp(cell);
+        boolean bad = lp.width < w0 - 2 || lp.height < h0 - 2;
+        Rect mine = new Rect(lp.x, lp.y, lp.x + lp.width, lp.y + lp.height);
+        for (int i = 0; i < container.getChildCount() && !bad; i++) {
+            View o = container.getChildAt(i);
+            if (o == cell || o.getVisibility() == GONE) continue;
+            CellLayoutLayoutParams olp = (CellLayoutLayoutParams) o.getLayoutParams();
+            bad = Rect.intersects(mine,
+                    new Rect(olp.x, olp.y, olp.x + olp.width, olp.y + olp.height));
+        }
+        if (bad) {
+            info.setInsetPx(LauncherAppWidgetInfo.INSET_LEFT, l);
+            info.setInsetPx(LauncherAppWidgetInfo.INSET_RIGHT, r);
+            info.setInsetPx(LauncherAppWidgetInfo.INSET_TOP, t);
+            info.setInsetPx(LauncherAppWidgetInfo.INSET_BOTTOM, b);
+            container.setupLp(cell);
+        }
+        cell.requestLayout();
+    }
+
     protected void manageReorderOnDragOver(DragObject d, float targetCellDistance,
             boolean nearestDropOccupied, int minSpanX, int minSpanY, int reorderX, int reorderY) {
 
         ItemInfo item = d.dragInfo;
         final View child = (mDragInfo == null) ? null : mDragInfo.cell;
+        if (child instanceof LauncherAppWidgetHostView
+                && !mLauncher.isHotseatLayout(mDragTargetLayout)) {
+            // Fork (free widgets): no reorder. Show the outline only where the widget fits.
+            mReorderAlarm.cancelAlarm();
+            mTargetCell = mDragTargetLayout.findNearestAreaIgnoreOccupied(
+                    (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
+                    item.spanX, item.spanY, mTargetCell);
+            if (mDragTargetLayout.isRegionVacant(mTargetCell[0], mTargetCell[1],
+                    item.spanX, item.spanY)) {
+                mDragTargetLayout.visualizeDropLocation(mTargetCell[0], mTargetCell[1],
+                        item.spanX, item.spanY, d);
+            } else {
+                mDragTargetLayout.clearDragOutlines();
+            }
+            return;
+        }
         if (!nearestDropOccupied) {
             int[] span = new int[2];
             mDragTargetLayout.performReorder((int) mDragViewVisualCenter[0],

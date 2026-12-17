@@ -2536,6 +2536,15 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                             spanX, spanY)) {
                         resultSpan[0] = spanX;
                         resultSpan[1] = spanY;
+                    } else if (originalPresenterPos.screenId == screenId
+                            && item.container == container) {
+                        // Fork: no room there. Stay where it was (still counted as a drop, so
+                        // the resize frame opens as usual).
+                        forkFreeWidget = false;
+                        mTargetCell[0] = originalPresenterPos.cellX;
+                        mTargetCell[1] = originalPresenterPos.cellY;
+                        resultSpan[0] = spanX;
+                        resultSpan[1] = spanY;
                     } else {
                         returnToOriginalCellToPreventShuffling = true;
                         mTargetCell[0] = mTargetCell[1] = -1;
@@ -3034,7 +3043,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         int dy = Math.round(mDragViewVisualCenter[1] - center[1] - (t - b) / 2f);
         dx = Math.max(Math.max(-max - l, r - max), Math.min(dx, Math.min(max - l, r + max)));
         dy = Math.max(Math.max(-max - t, b - max), Math.min(dy, Math.min(max - t, b + max)));
-        if (Math.abs(dx) < 2 && Math.abs(dy) < 2) {
+        // A long press without a real move (finger jitter) keeps the widget where it is.
+        int still = Math.round(16 * getResources().getDisplayMetrics().density);
+        android.util.Log.d("ForkFreeWidget", "drop dx=" + dx + " dy=" + dy);
+        if (Math.abs(dx) < still && Math.abs(dy) < still) {
             container.setupLp(cell);
             return;
         }

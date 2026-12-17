@@ -1708,7 +1708,10 @@ public class CellLayout extends ViewGroup {
             }
         }
 
-        if (finalSolution == null || !finalSolution.isSolution) {
+        // Fork: a "solution" with no size would save the widget as 0x0, which makes it
+        // disappear (seen when dropping on a full page). Treat it as no room.
+        if (finalSolution == null || !finalSolution.isSolution
+                || finalSolution.spanX <= 0 || finalSolution.spanY <= 0) {
             result[0] = result[1] = resultSpan[0] = resultSpan[1] = -1;
         } else {
             result[0] = finalSolution.cellX;

@@ -233,6 +233,16 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                     lp.height = Math.min(lp.height, maxBottom - lp.y);
                 }
             }
+            // Fork: never past the sides of the page either (only "Margem" off may use the
+            // page padding). A widget that is too wide is narrowed, one off the edge slides back.
+            if (getWidth() > 0 && getParent() instanceof CellLayout c4) {
+                boolean bleed = isNoMargin(child);
+                int minX = bleed ? -c4.getPaddingLeft() : 0;
+                int maxX = getWidth() + (bleed ? c4.getPaddingRight() : 0);
+                lp.width = Math.min(lp.width, maxX - minX);
+                if (lp.x < minX) lp.x = minX;
+                if (lp.x + lp.width > maxX) lp.x = maxX - lp.width;
+            }
             if (l < 0 || t < 0 || r < 0 || b < 0) {
                 trimOverhang(child, lp);
             }

@@ -307,6 +307,14 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                 com.android.launcher3.model.data.LauncherAppWidgetInfo.OPTION_NO_MARGIN)
                 && container.getParent() instanceof CellLayout pcl) ? pcl.getPaddingTop() : 0;
         target.top = Math.max(target.top, cont.top - padTop);
+        // ... and inside the sides of the page (Margem off may use the side padding).
+        boolean bleed = padTop > 0 || (info.hasOptionFlag(
+                com.android.launcher3.model.data.LauncherAppWidgetInfo.OPTION_NO_MARGIN));
+        CellLayout page = container.getParent() instanceof CellLayout p ? p : null;
+        target.left = Math.max(target.left,
+                cont.left - (bleed && page != null ? page.getPaddingLeft() : 0));
+        target.right = Math.min(target.right,
+                cont.right + (bleed && page != null ? page.getPaddingRight() : 0));
         // ... and never past the empty strip above the hotseat (the dock would cover it).
         if (mLauncher.getHotseat() != null) {
             Rect hs = new Rect();

@@ -47,6 +47,8 @@ public class LauncherAppWidgetInfo extends ItemInfo {
     public static final int OPTION_SEARCH_WIDGET = 1;
     /** Fork: widget draws edge to edge (no grid/workspace padding). */
     public static final int OPTION_NO_MARGIN = 2;
+    /** Fork: when made small, shrink the whole widget instead of squeezing its content. */
+    public static final int OPTION_PROPORTIONAL = 4;
     /** Fork: per-side shrink in dp (0..127), 7 bits each, from bit 3: left, top, right, bottom. */
     public static final int INSET_LEFT = 0, INSET_TOP = 1, INSET_RIGHT = 2, INSET_BOTTOM = 3;
 

@@ -388,9 +388,35 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
                 }
             }
         }
-        int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY);
-        int childheightMeasureSpec = MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY);
+        float fit = forkWidgetFit(child, lp);
+        int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(
+                Math.round(lp.width / fit), MeasureSpec.EXACTLY);
+        int childheightMeasureSpec = MeasureSpec.makeMeasureSpec(
+                Math.round(lp.height / fit), MeasureSpec.EXACTLY);
         child.measure(childWidthMeasureSpec, childheightMeasureSpec);
+    }
+
+    /**
+     * Fork: scale (at most 1) for a proportional widget. Below a comfortable size (the provider's
+     * minimum, capped at 250x100dp) the widget keeps that layout and is scaled down.
+     */
+    private float forkWidgetFit(View child, CellLayoutLayoutParams lp) {
+        if (!(child instanceof NavigableAppWidgetHostView host)
+                || !(child.getTag() instanceof com.android.launcher3.model.data
+                        .LauncherAppWidgetInfo w)
+                || !w.hasOptionFlag(com.android.launcher3.model.data.LauncherAppWidgetInfo
+                        .OPTION_PROPORTIONAL)
+                || host.getAppWidgetInfo() == null
+                || lp.width <= 0 || lp.height <= 0) {
+            return 1f;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        float comfortWidth = Math.min(host.getAppWidgetInfo().minWidth, 250 * density);
+        float comfortHeight = Math.min(host.getAppWidgetInfo().minHeight, 100 * density);
+        float fit = 1f;
+        if (comfortWidth > lp.width) fit = lp.width / comfortWidth;
+        if (comfortHeight > lp.height) fit = Math.min(fit, lp.height / comfortHeight);
+        return Math.max(0.4f, fit);
     }
 
     private boolean isChildQsb(View child) {
@@ -420,6 +446,10 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
      */
     public void layoutChild(View child) {
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) child.getLayoutParams();
+        // Fork: a proportional widget is laid out bigger and scaled down into its box.
+        float fit = forkWidgetFit(child, lp);
+        int childWidth = Math.round(lp.width / fit);
+        int childHeight = Math.round(lp.height / fit);
         if (child instanceof NavigableAppWidgetHostView) {
             NavigableAppWidgetHostView nahv = (NavigableAppWidgetHostView) child;
 
@@ -429,10 +459,11 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
             float scaleX = appWidgetScale.x;
             float scaleY = appWidgetScale.y;
 
-            nahv.setScaleToFit(Math.min(scaleX, scaleY));
+            nahv.setScaleToFit(Math.min(scaleX, scaleY) * fit);
             nahv.getTranslateDelegate().setTranslation(INDEX_WIDGET_CENTERING,
-                    -(lp.width - (lp.width * scaleX)) / 2.0f,
-                    -(lp.height - (lp.height * scaleY)) / 2.0f);
+                    -(lp.width - (lp.width * scaleX)) / 2.0f - (childWidth - lp.width) / 2.0f,
+                    -(lp.height - (lp.height * scaleY)) / 2.0f
+                            - (childHeight - lp.height) / 2.0f);
         }
 
         int childLeft = lp.x;
@@ -449,9 +480,9 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         if (child instanceof LauncherAppWidgetHostView widgetView
                 && widgetView.getCellChildViewPreLayoutListener() != null) {
             widgetView.getCellChildViewPreLayoutListener().notifyBoundChangeOnPreLayout(child,
-                    childLeft, childTop, childLeft + lp.width, childTop + lp.height);
+                    childLeft, childTop, childLeft + childWidth, childTop + childHeight);
         }
-        child.layout(childLeft, childTop, childLeft + lp.width, childTop + lp.height);
+        child.layout(childLeft, childTop, childLeft + childWidth, childTop + childHeight);
         if (mTranslationProvider != null) {
             final float tx = mTranslationProvider.getTranslationX(lp.getCellX());
             if (child instanceof Reorderable) {

@@ -92,7 +92,7 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
     private CellLayout mCellLayout;
     private DragLayer mDragLayer;
     private ImageButton mReconfigureButton;
-    private android.widget.TextView mMarginButton;
+    private android.view.View mMarginButton;
 
     private final int mBackgroundPadding;
     private final int mTouchTargetWidth;
@@ -370,8 +370,39 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
                 android.view.Gravity.CENTER);
-        root.addView(btn, lp);
-        mMarginButton = btn;
+        // Fork: second toggle, to shrink the whole widget instead of squeezing its content.
+        final android.widget.TextView scaleBtn = new android.widget.TextView(getContext());
+        scaleBtn.setBackground(bg.getConstantState().newDrawable());
+        scaleBtn.setTextColor(0xFFFFFFFF);
+        scaleBtn.setTextSize(14);
+        scaleBtn.setPadding(btn.getPaddingLeft(), btn.getPaddingTop(),
+                btn.getPaddingRight(), btn.getPaddingBottom());
+        Runnable refreshScale = () -> scaleBtn.setText(info.hasOptionFlag(
+                com.android.launcher3.model.data.LauncherAppWidgetInfo.OPTION_PROPORTIONAL)
+                ? "Proporcional: ligado" : "Proporcional: desligado");
+        refreshScale.run();
+        scaleBtn.setOnClickListener(v -> {
+            info.options ^= com.android.launcher3.model.data.LauncherAppWidgetInfo
+                    .OPTION_PROPORTIONAL;
+            launcher.getModelWriter().updateItemInDatabase(info);
+            refreshScale.run();
+            widget.requestLayout();
+            mCellLayout.requestLayout();
+            post(() -> snapToWidget(false));
+        });
+
+        android.widget.LinearLayout box = new android.widget.LinearLayout(getContext());
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        box.addView(btn);
+        android.widget.LinearLayout.LayoutParams second =
+                new android.widget.LinearLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        second.topMargin = (int) (8 * d);
+        box.addView(scaleBtn, second);
+        root.addView(box, lp);
+        mMarginButton = box;
     }
 
     private void setCornerRadiusFromWidget() {

@@ -5,6 +5,7 @@ import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.ViewGroup
+import app.lawnchair.preferences.PreferenceManager
 import com.android.launcher3.CellLayout
 import com.android.launcher3.DeviceProfile
 import com.android.launcher3.PagedView
@@ -119,9 +120,13 @@ class HotseatPagedView @JvmOverloads constructor(
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
         if (mMaxScroll > 0) {
-            mPageIndicator?.setScroll(l, mMaxScroll)
+            mPageIndicator?.setScroll(scrollForPageIndicator, mMaxScroll)
         }
     }
+
+    // Fork: optional cyclic dock, the page after the last one is the first (and vice versa).
+    override fun canWrapPastEnd(maxEnd: Boolean): Boolean = isPagingEnabled &&
+        PreferenceManager.getInstance(context).dockInfiniteScrolling.get()
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (!isPagingEnabled) return false
@@ -139,11 +144,19 @@ class HotseatPagedView @JvmOverloads constructor(
         if (width <= 0 || childCount == 0) {
             return getCurrentCellLayout()
         }
-        var raw = (scrollX + x).toInt() / width
+        var raw = Math.floorDiv((scrollX + x).toInt(), width)
         if (mIsRtl) {
             raw = childCount - 1 - raw
         }
-        val page = raw.coerceIn(0, childCount - 1)
+        val page = if (canWrapPastEnd(true)) {
+            Math.floorMod(raw, childCount)
+        } else {
+            raw.coerceIn(0, childCount - 1)
+        }
         return getPageAt(page)
+    }
+
+    companion object {
+        const val MAX_DOCK_PAGES = 8
     }
 }

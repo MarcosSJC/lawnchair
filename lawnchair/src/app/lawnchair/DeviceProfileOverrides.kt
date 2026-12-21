@@ -1,6 +1,7 @@
 package app.lawnchair
 
 import android.content.Context
+import app.lawnchair.hotseat.HotseatPagedView
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
@@ -133,7 +134,7 @@ class DeviceProfileOverrides @Inject constructor(
             enableTaskbarOnPhone = prefs2.enableTaskbarOnPhone.firstCached(),
 
             numHotseatRows = prefs.hotseatRows.get().coerceIn(1, 2),
-            numDockPages = prefs.dockPages.get().coerceIn(1, 5),
+            numDockPages = prefs.dockPages.get().coerceIn(1, HotseatPagedView.MAX_DOCK_PAGES),
 
             foldableShownHotseatIcons = if (deviceType == InvariantDeviceProfile.TYPE_MULTI_DISPLAY) {
                 val folded = prefs.hotseatColumns.get()

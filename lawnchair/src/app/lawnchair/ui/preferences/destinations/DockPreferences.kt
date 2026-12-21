@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.lawnchair.hotseat.HotseatPagedView
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
@@ -187,8 +188,15 @@ fun GridSettings(prefs: PreferenceManager, prefs2: PreferenceManager2) {
             label = stringResource(id = R.string.dock_pages),
             adapter = dockPagesAdapter,
             step = 1,
-            valueRange = 1..5,
+            valueRange = 1..HotseatPagedView.MAX_DOCK_PAGES,
         )
+        ExpandAndShrink(visible = dockPagesAdapter.state.value > 1) {
+            SwitchPreference(
+                adapter = prefs.dockInfiniteScrolling.getAdapter(),
+                label = stringResource(id = R.string.dock_infinite_scrolling_label),
+                description = stringResource(id = R.string.dock_infinite_scrolling_description),
+            )
+        }
         SliderPreference(
             adapter = prefs2.hotseatBottomFactor.getAdapter(),
             label = stringResource(id = R.string.hotseat_bottom_space_label),

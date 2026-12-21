@@ -678,6 +678,8 @@
     <string name="dock_icons">Ícones da doca</string>
     <string name="dock_rows">Linhas da Doca</string>
     <string name="dock_pages">Páginas da Doca</string>
+    <string name="dock_infinite_scrolling_label">Doca cíclica</string>
+    <string name="dock_infinite_scrolling_description">Ao passar da última página da doca, volta à primeira</string>
     <string name="state_folded">%1$s (dobrado)</string>
     <string name="state_unfolded">%1$s (desdobrado)</string>
     <string name="folded_label">Dobrado</string>

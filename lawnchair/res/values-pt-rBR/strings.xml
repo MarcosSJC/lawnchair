@@ -679,6 +679,8 @@ Essa nova versão é atualização Major e pode ser menos estável\".</string>
     <string name="dock_icons">Ícones da dock</string>
     <string name="dock_rows">Linhas da Dock</string>
     <string name="dock_pages">Páginas do Dock</string>
+    <string name="dock_infinite_scrolling_label">Dock cíclico</string>
+    <string name="dock_infinite_scrolling_description">Ao passar da última página do dock, volta para a primeira</string>
     <string name="state_folded">%1$s (dentro da pasta)</string>
     <string name="state_unfolded">%1$s (Fora da pasta)</string>
     <string name="folded_label">Dentro da pasta</string>

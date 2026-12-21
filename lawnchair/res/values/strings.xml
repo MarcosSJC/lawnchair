@@ -848,6 +848,8 @@
     <string name="dock_icons">Dock icons</string>
     <string name="dock_rows">Dock rows</string>
     <string name="dock_pages">Dock pages</string>
+    <string name="dock_infinite_scrolling_label">Infinite dock scrolling</string>
+    <string name="dock_infinite_scrolling_description">Swipe past the last dock page to return to the first</string>
     <string name="state_folded">%1$s (folded)</string>
     <string name="state_unfolded">%1$s (unfolded)</string>
     <string name="folded_label">Folded</string>

@@ -56,8 +56,9 @@ public class ForkSelection {
     /** "Select" entry of the icon long-press menu. */
     public static final SystemShortcut.Factory<Launcher> SHORTCUT =
             (launcher, info, view) -> view instanceof BubbleTextView
-                    && (canSelect(info) || (launcher.isInState(LauncherState.ALL_APPS)
-                            && canSelectDrawer(launcher, info)))
+                    && (canSelect(info) || inHomeFolder(info, view)
+                            || (launcher.isInState(LauncherState.ALL_APPS)
+                                    && canSelectDrawer(launcher, info)))
                     ? new SelectShortcut(launcher, info, view) : null;
 
     private static class SelectShortcut extends SystemShortcut<Launcher> {
@@ -73,6 +74,13 @@ public class ForkSelection {
                 AbstractFloatingView.closeOpenViews(mTarget, true,
                         AbstractFloatingView.TYPE_ACTION_POPUP);
                 mTarget.getForkSelection().startInFolder(folder, mItemInfo);
+                return;
+            }
+            // Selected from an open home folder: same, to take several out at once.
+            if (inHomeFolder(mItemInfo, mOriginalView)) {
+                AbstractFloatingView.closeOpenViews(mTarget, true,
+                        AbstractFloatingView.TYPE_ACTION_POPUP);
+                mTarget.getForkSelection().startInHomeFolder(folderOf(mOriginalView), mItemInfo);
                 return;
             }
             AbstractFloatingView.closeAllOpenViews(mTarget);
@@ -99,6 +107,102 @@ public class ForkSelection {
             ForkDrawerActions.pickFolder(mTarget,
                     Collections.singletonList(key((com.android.launcher3.model.data.AppInfo) mItemInfo)));
         }
+    }
+
+    /** "Remove from folder" entry of the menu of an icon inside a folder (home or drawer). */
+    public static final SystemShortcut.Factory<Launcher> REMOVE_FROM_FOLDER =
+            (launcher, info, view) -> view instanceof BubbleTextView
+                    && (inHomeFolder(info, view) || (info instanceof AppInfo
+                            && drawerFolderOf(view) != null
+                            && drawerFolderOf(view).mInfo.id != ItemInfo.NO_ID))
+                    ? new RemoveFromFolderShortcut(launcher, info, view) : null;
+
+    private static class RemoveFromFolderShortcut extends SystemShortcut<Launcher> {
+        RemoveFromFolderShortcut(Launcher launcher, ItemInfo info, View view) {
+            super(R.drawable.ic_fork_remove_from_folder, R.string.fork_remove_from_folder,
+                    launcher, info, view);
+        }
+
+        @Override
+        public void onClick(View v) {
+            AbstractFloatingView.closeOpenViews(mTarget, true,
+                    AbstractFloatingView.TYPE_ACTION_POPUP);
+            Folder folder = folderOf(mOriginalView);
+            if (folder == null) return;
+            if (folder.isInAppDrawer()) {
+                int left = folder.mInfo.getContents().size() - 1;
+                folder.close(true);
+                ForkDrawerActions.removeFromFolder(mTarget, folder.mInfo.id,
+                        Collections.singletonList(key((com.android.launcher3.model.data.AppInfo) mItemInfo)), left);
+            } else if (mItemInfo instanceof WorkspaceItemInfo item) {
+                moveOutOfFolder(mTarget, folder, Collections.singletonList(item));
+            }
+        }
+    }
+
+    /** Whether the icon is an app or shortcut inside an open home-screen folder. */
+    private static boolean inHomeFolder(ItemInfo info, View view) {
+        Folder folder = folderOf(view);
+        return folder != null && !folder.isInAppDrawer() && info instanceof WorkspaceItemInfo
+                && info.container == folder.mInfo.id
+                && (info.itemType == ITEM_TYPE_APPLICATION
+                        || info.itemType == ITEM_TYPE_DEEP_SHORTCUT);
+    }
+
+    private static Folder folderOf(View view) {
+        for (Object parent = view; parent instanceof View child; parent = child.getParent()) {
+            if (child instanceof Folder folder) return folder;
+        }
+        return null;
+    }
+
+    /**
+     * Takes icons out of a home-screen folder and puts them in free cells of the home screen,
+     * starting at the folder's page. Icons with no free cell anywhere stay in the folder.
+     */
+    static void moveOutOfFolder(Launcher launcher, Folder folder, List<WorkspaceItemInfo> items) {
+        Workspace<?> workspace = launcher.getWorkspace();
+        com.android.launcher3.util.IntArray order = workspace.getScreenOrder();
+        if (order.size() == 0) return;
+        int startScreen = folder.mInfo.container == CONTAINER_DESKTOP
+                ? folder.mInfo.screenId : workspace.getScreenIdForPageIndex(
+                        workspace.getCurrentPage());
+        int start = Math.max(0, order.indexOf(startScreen));
+        List<ItemInfo> moved = new ArrayList<>();
+        int firstScreen = -1;
+        int[] cell = new int[2];
+        int page = 0;
+        for (WorkspaceItemInfo item : items) {
+            CellLayout layout = null;
+            int screenId = -1;
+            for (; page < order.size(); page++) {
+                screenId = order.get((start + page) % order.size());
+                CellLayout candidate = workspace.getScreenWithId(screenId);
+                if (candidate != null && candidate.findCellForSpan(cell, 1, 1)) {
+                    layout = candidate;
+                    break;
+                }
+            }
+            if (layout == null) break;
+            launcher.getModelWriter().moveItemInDatabase(item, CONTAINER_DESKTOP, screenId,
+                    cell[0], cell[1]);
+            View icon = launcher.getItemInflater().inflateItem(item, layout);
+            if (icon == null) continue;
+            workspace.addInScreen(icon, item);
+            moved.add(item);
+            if (firstScreen < 0) firstScreen = screenId;
+        }
+        if (moved.size() < items.size()) {
+            Toast.makeText(launcher, "Sem espaço livre na tela inicial para todos os ícones",
+                    Toast.LENGTH_SHORT).show();
+        }
+        if (moved.isEmpty()) return;
+        folder.removeFolderContent(true, moved.toArray(new ItemInfo[0]));
+        if (folder.isOpen()) folder.close(true);
+        int index = workspace.getPageIndexForScreenId(firstScreen);
+        if (index >= 0 && index != workspace.getCurrentPage()) workspace.snapToPage(index);
+        Toast.makeText(launcher, moved.size() == 1 ? "Removido da pasta"
+                : moved.size() + " ícones removidos da pasta", Toast.LENGTH_SHORT).show();
     }
 
     /** An icon taken off its page while the group is being dragged. */
@@ -141,6 +245,42 @@ public class ForkSelection {
         mApps.put(key(app), app);
         showBar();
         refresh();
+    }
+
+    private void startInHomeFolder(Folder folder, ItemInfo first) {
+        end();
+        if (folder == null) return;
+        mActive = true;
+        mDrawer = false;
+        mFolder = folder;
+        mIds.add(first.id);
+        showBar();
+        refresh();
+    }
+
+    /** What can be marked right now (home page, home folder or drawer). */
+    private boolean selectable(ItemInfo info) {
+        if (mDrawer) return canSelectDrawer(mLauncher, info);
+        if (mFolder != null) {
+            return info instanceof WorkspaceItemInfo && info.container == mFolder.mInfo.id
+                    && (info.itemType == ITEM_TYPE_APPLICATION
+                            || info.itemType == ITEM_TYPE_DEEP_SHORTCUT);
+        }
+        return canSelect(info);
+    }
+
+    private void removeSelectedFromHomeFolder() {
+        List<WorkspaceItemInfo> items = new ArrayList<>();
+        for (ItemInfo info : mFolder.mInfo.getContents()) {
+            if (mIds.contains(info.id) && info instanceof WorkspaceItemInfo item) items.add(item);
+        }
+        if (items.isEmpty()) {
+            Toast.makeText(mLauncher, "Marque os ícones para remover", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Folder folder = mFolder;
+        end();
+        moveOutOfFolder(mLauncher, folder, items);
     }
 
     public boolean isSelectingIn(Folder folder) {
@@ -235,7 +375,7 @@ public class ForkSelection {
                 mApps.put(key((AppInfo) info), (AppInfo) info);
                 refresh();
             }
-        } else if (canSelect(info) && mIds.add(info.id)) {
+        } else if (selectable(info) && mIds.add(info.id)) {
             refresh();
         }
     }
@@ -279,7 +419,7 @@ public class ForkSelection {
             refresh();
             return true;
         }
-        if (v.getTag() instanceof ItemInfo info && canSelect(info)) {
+        if (v.getTag() instanceof ItemInfo info && selectable(info)) {
             if (!mIds.remove(info.id)) mIds.add(info.id);
             refresh();
         }
@@ -287,8 +427,8 @@ public class ForkSelection {
     }
 
     public void drawMark(Canvas canvas, BubbleTextView view, ItemInfo info) {
-        if (!mActive || !(mDrawer ? canSelectDrawer(mLauncher, info) : canSelect(info))) return;
-        if (mFolder != null && drawerFolderOf(view) != mFolder) return;
+        if (!mActive || !selectable(info)) return;
+        if (mFolder != null && folderOf(view) != mFolder) return;
         Rect icon = new Rect();
         view.getIconBounds(icon);
         float d = view.getResources().getDisplayMetrics().density;
@@ -692,7 +832,10 @@ public class ForkSelection {
     private void fillActions() {
         if (mActions == null) return;
         List<View> actions = new ArrayList<>();
-        if (!mDrawer) {
+        if (!mDrawer && mFolder != null) {
+            actions.add(action(R.drawable.ic_fork_remove_from_folder, "Remover da pasta",
+                    this::removeSelectedFromHomeFolder));
+        } else if (!mDrawer) {
             actions.add(action(R.drawable.ic_fork_new_folder, "Criar pasta", this::makeFolder));
             actions.add(action(R.drawable.ic_fork_delete, "Remover", this::confirmRemove));
         } else if (mAddToFolder != ItemInfo.NO_ID) {
@@ -743,7 +886,8 @@ public class ForkSelection {
         mLauncher.getSupportedShortcuts(app.container).forEach(factory -> {
             SystemShortcut<?> shortcut = factory.getShortcut(mLauncher, app, view);
             if (shortcut == null || shortcut instanceof SelectShortcut
-                    || shortcut instanceof AddToFolderShortcut) {
+                    || shortcut instanceof AddToFolderShortcut
+                    || shortcut instanceof RemoveFromFolderShortcut) {
                 return;
             }
             float d = mLauncher.getResources().getDisplayMetrics().density;

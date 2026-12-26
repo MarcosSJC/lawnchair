@@ -568,4 +568,5 @@
     <string name="arch_shape_title">Arch</string>
     <string name="fork_select">Selecionar</string>
     <string name="fork_add_to_folder">Adicionar à pasta</string>
+    <string name="fork_remove_from_folder">Remover da pasta</string>
 </resources>

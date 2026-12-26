@@ -310,6 +310,7 @@ class LawnchairLauncher : QuickstepLauncher() {
                 LawnchairShortcut.PAUSE_APPS,
                 com.android.launcher3.ForkSelection.SHORTCUT,
                 com.android.launcher3.ForkSelection.ADD_TO_FOLDER,
+                com.android.launcher3.ForkSelection.REMOVE_FROM_FOLDER,
             ),
         ),
     )

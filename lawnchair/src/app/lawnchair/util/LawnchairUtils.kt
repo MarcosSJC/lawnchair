@@ -245,6 +245,12 @@ fun resolveFolderBackgroundColor(context: Context): Int {
  * no longer gets light text in dark mode. A mostly see-through folder follows the wallpaper.
  */
 fun resolveFolderTextColor(context: Context): Int {
+    // The "Text color" setting wins when it is not automatic.
+    when (PreferenceManager2.getInstance(context).workspaceTextColor.firstCached()) {
+        app.lawnchair.theme.color.ColorMode.LIGHT -> return context.getColor(R.color.folder_text_color_dark)
+        app.lawnchair.theme.color.ColorMode.DARK -> return context.getColor(R.color.folder_text_color_light)
+        else -> {}
+    }
     val alpha = getFolderBackgroundAlpha(context) / 255f
     val darkText = if (alpha >= 0.5f) {
         val bg = resolveFolderBackgroundColor(context)

@@ -798,6 +798,7 @@
     <string name="home_screen_text_color">Text color</string>
     <string name="color_light">Light</string>
     <string name="color_dark">Dark</string>
+    <string name="fork_text_color_auto">Automatic (from the wallpaper)</string>
 
     <string name="force_rounded_widgets">Rounded corners</string>
     <string name="allow_widget_overlap">Allow overlap</string>

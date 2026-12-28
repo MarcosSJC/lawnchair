@@ -638,8 +638,9 @@ Essa nova versão é atualização Major e pode ser menos estável\".</string>
     <string name="status_bar_clock_label">Relógio da barra de Status</string>
     <string name="status_bar_clock_description">Dinamicamente esconde o relógio da barra de status na primeira tela</string>
     <string name="home_screen_text_color">Cor do texto</string>
-    <string name="color_light">Claro</string>
-    <string name="color_dark">Escuro</string>
+    <string name="color_light">Claro (texto branco)</string>
+    <string name="color_dark">Escuro (texto preto)</string>
+    <string name="fork_text_color_auto">Automático (pelo papel de parede)</string>
     <string name="force_rounded_widgets">Cantos arredondados</string>
     <string name="allow_widget_overlap">Permitir a sobreposição</string>
     <string name="force_widget_resize_label">Forçar o redimensionamento de widgets</string>

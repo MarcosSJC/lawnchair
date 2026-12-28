@@ -2536,18 +2536,14 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                             spanX, spanY)) {
                         resultSpan[0] = spanX;
                         resultSpan[1] = spanY;
-                    } else if (originalPresenterPos.screenId == screenId
-                            && item.container == container) {
-                        // Fork: no room there. Stay where it was (still counted as a drop, so
-                        // the resize frame opens as usual).
-                        forkFreeWidget = false;
-                        mTargetCell[0] = originalPresenterPos.cellX;
-                        mTargetCell[1] = originalPresenterPos.cellY;
-                        resultSpan[0] = spanX;
-                        resultSpan[1] = spanY;
                     } else {
-                        returnToOriginalCellToPreventShuffling = true;
-                        mTargetCell[0] = mTargetCell[1] = -1;
+                        // Fork: dropped over icons or widgets. Push them aside like an icon does
+                        // and snap the widget to the cells.
+                        forkFreeWidget = false;
+                        mTargetCell = dropTargetLayout.performReorder(
+                                (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
+                                minSpanX, minSpanY, spanX, spanY, cell, mTargetCell, resultSpan,
+                                CellLayout.MODE_ON_DROP);
                     }
                 } else if (returnToOriginalCellToPreventShuffling) {
                     mTargetCell[0] = mTargetCell[1] = -1;
@@ -3045,7 +3041,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         dy = Math.max(Math.max(-max - t, b - max), Math.min(dy, Math.min(max - t, b + max)));
         // A long press without a real move (finger jitter) keeps the widget where it is.
         int still = Math.round(16 * getResources().getDisplayMetrics().density);
-        android.util.Log.d("ForkFreeWidget", "drop dx=" + dx + " dy=" + dy);
         if (Math.abs(dx) < still && Math.abs(dy) < still) {
             container.setupLp(cell);
             return;
@@ -3081,22 +3076,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
         ItemInfo item = d.dragInfo;
         final View child = (mDragInfo == null) ? null : mDragInfo.cell;
-        if (child instanceof LauncherAppWidgetHostView
-                && !mLauncher.isHotseatLayout(mDragTargetLayout)) {
-            // Fork (free widgets): no reorder. Show the outline only where the widget fits.
-            mReorderAlarm.cancelAlarm();
-            mTargetCell = mDragTargetLayout.findNearestAreaIgnoreOccupied(
-                    (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
-                    item.spanX, item.spanY, mTargetCell);
-            if (mDragTargetLayout.isRegionVacant(mTargetCell[0], mTargetCell[1],
-                    item.spanX, item.spanY)) {
-                mDragTargetLayout.visualizeDropLocation(mTargetCell[0], mTargetCell[1],
-                        item.spanX, item.spanY, d);
-            } else {
-                mDragTargetLayout.clearDragOutlines();
-            }
-            return;
-        }
         if (!nearestDropOccupied) {
             int[] span = new int[2];
             mDragTargetLayout.performReorder((int) mDragViewVisualCenter[0],

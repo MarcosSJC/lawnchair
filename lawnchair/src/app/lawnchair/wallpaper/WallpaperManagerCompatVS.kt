@@ -3,10 +3,18 @@ package app.lawnchair.wallpaper
 import android.annotation.TargetApi
 import android.app.WallpaperColors
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.android.launcher3.util.Executors
 import app.lawnchair.wallpaper.WallpaperColorsCompat.Companion.HINT_SUPPORTS_DARK_TEXT
 import app.lawnchair.wallpaper.WallpaperColorsCompat.Companion.HINT_SUPPORTS_DARK_THEME
 
@@ -27,6 +35,32 @@ internal class WallpaperManagerCompatVS(context: Context) : WallpaperManagerComp
             Handler(Looper.getMainLooper()),
         )
         update(wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM))
+
+        // Fork: One UI may not report color changes to third-party apps. The wallpaper-changed
+        // broadcast still arrives, so measure the new wallpaper then.
+        ContextCompat.registerReceiver(
+            context,
+            object : BroadcastReceiver() {
+                override fun onReceive(c: Context, intent: Intent) {
+                    Executors.UI_HELPER_EXECUTOR.execute {
+                        val colors = wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+                        if (colors != null) return@execute // the colors callback handles it
+                        val hints = measureBrightnessHints()
+                        Executors.MAIN_EXECUTOR.execute {
+                            val old = wallpaperColors
+                            update(null, hints)
+                            if (old?.colorHints != wallpaperColors?.colorHints ||
+                                old?.primaryColor != wallpaperColors?.primaryColor
+                            ) {
+                                notifyChange()
+                            }
+                        }
+                    }
+                }
+            },
+            IntentFilter(Intent.ACTION_WALLPAPER_CHANGED),
+            ContextCompat.RECEIVER_EXPORTED,
+        )
     }
 
     /**
@@ -35,12 +69,16 @@ internal class WallpaperManagerCompatVS(context: Context) : WallpaperManagerComp
      * When the platform reports no colors (as on Samsung One UI), falls back to the seed color
      * One UI extracted for the wallpaper; if that is unavailable too, the colors are cleared.
      */
-    private fun update(wallpaperColors: WallpaperColors?) {
+    private fun update(wallpaperColors: WallpaperColors?, measuredHints: Int? = null) {
         if (wallpaperColors == null) {
             // One UI returns no WallpaperColors to third-party apps, which made every
             // wallpaper-based color setting silently fall back to the default blue.
             // Samsung still exposes the seed it computed for the current wallpaper.
-            this.wallpaperColors = getSamsungSeedColor()?.let { WallpaperColorsCompat(it, 0) }
+            // Fork: One UI hides the brightness hints too, so the "automatic" text color was always
+            // white. Measure the wallpaper image ourselves (needs all-files access on Android 13+).
+            val hints = measuredHints ?: measureBrightnessHints()
+            this.wallpaperColors = getSamsungSeedColor()?.let { WallpaperColorsCompat(it, hints) }
+                ?: if (hints != 0) WallpaperColorsCompat(Color.GRAY, hints) else null
             return
         }
         val platformHints = wallpaperManager
@@ -67,5 +105,50 @@ internal class WallpaperManagerCompatVS(context: Context) : WallpaperManagerComp
         seeds?.firstOrNull { it != 0 }
     } catch (_: Exception) {
         null
+    }
+
+    /**
+     * Fork: works out the dark-text and dark-theme hints from the wallpaper image itself, the
+     * way Android does for its own WallpaperColors. Returns 0 when the image cannot be read.
+     */
+    private fun measureBrightnessHints(): Int = try {
+        val pfd = wallpaperManager.getWallpaperFile(WallpaperManager.FLAG_SYSTEM)
+            ?: wallpaperManager.getWallpaperFile(WallpaperManager.FLAG_LOCK)
+        pfd?.use { file ->
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFileDescriptor(file.fileDescriptor, null, bounds)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= 64 && bounds.outHeight / (sample * 2) >= 64) {
+                sample *= 2
+            }
+            android.system.Os.lseek(file.fileDescriptor, 0, android.system.OsConstants.SEEK_SET)
+            val bitmap = BitmapFactory.decodeFileDescriptor(
+                file.fileDescriptor,
+                null,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            ) ?: return@use 0
+            val w = bitmap.width
+            val h = bitmap.height
+            val pixels = IntArray(w * h)
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+            bitmap.recycle()
+            var sum = 0.0
+            var dark = 0
+            for (p in pixels) {
+                val l = Color.luminance(p).toDouble()
+                sum += l
+                // Black text on this pixel would have a contrast below 5.5:1.
+                if (l < 0.225) dark++
+            }
+            val mean = sum / pixels.size
+            var hints = 0
+            if (mean > 0.45 && dark < pixels.size * 0.10) hints = hints or HINT_SUPPORTS_DARK_TEXT
+            if (mean < 0.25) hints = hints or HINT_SUPPORTS_DARK_THEME
+            Log.d("ForkWallpaper", "brightness mean=$mean dark=$dark/${pixels.size} hints=$hints")
+            hints
+        } ?: 0
+    } catch (e: Exception) {
+        Log.d("ForkWallpaper", "cannot read wallpaper: $e")
+        0
     }
 }

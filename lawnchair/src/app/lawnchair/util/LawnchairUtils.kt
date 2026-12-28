@@ -239,6 +239,27 @@ fun resolveFolderBackgroundColor(context: Context): Int {
     }
 }
 
+/**
+ * Fork: text color for an open folder (app names and the folder title). Picks dark or light text
+ * from how bright the folder background really is, so a light custom or wallpaper-colored folder
+ * no longer gets light text in dark mode. A mostly see-through folder follows the wallpaper.
+ */
+fun resolveFolderTextColor(context: Context): Int {
+    val alpha = getFolderBackgroundAlpha(context) / 255f
+    val darkText = if (alpha >= 0.5f) {
+        val bg = resolveFolderBackgroundColor(context)
+        val l = ColorUtils.calculateLuminance(bg or 0xFF000000.toInt())
+        // Blend toward what shows through (wallpaper) when the folder is partly transparent.
+        val behind = if (Themes.getAttrBoolean(context, R.attr.isWorkspaceDarkText)) 0.8 else 0.1
+        alpha * l + (1 - alpha) * behind > 0.4
+    } else {
+        Themes.getAttrBoolean(context, R.attr.isWorkspaceDarkText)
+    }
+    return context.getColor(
+        if (darkText) R.color.folder_text_color_light else R.color.folder_text_color_dark,
+    )
+}
+
 /** Get the actual folder anim duration with user's speed setting applied in milliseconds */
 fun getFolderAnimDuration(context: Context): Int {
     val prefs2 = PreferenceManager2.getInstance(context)

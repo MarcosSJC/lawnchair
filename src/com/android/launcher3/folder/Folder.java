@@ -359,6 +359,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         // Fork: title color follows the folder background, like the app names.
         int forkTextColor = LawnchairUtilsKt.resolveFolderTextColor(getContext());
         mFolderName.setTextColor(forkTextColor);
+        LawnchairUtilsKt.applyFolderTextShadow(mFolderName, forkTextColor);
         mFolderName.setHintTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(
                 forkTextColor, 0x99));
         mFolderName.setOnBackKeyListener(this);

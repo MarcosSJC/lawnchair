@@ -260,6 +260,19 @@ fun resolveFolderTextColor(context: Context): Int {
     )
 }
 
+/**
+ * Fork: the same raised look as home screen labels for text inside a folder: a soft light glow
+ * behind dark text, a dark shadow behind light text.
+ */
+fun applyFolderTextShadow(view: android.widget.TextView, textColor: Int) {
+    val density = view.resources.displayMetrics.density
+    if (ColorUtils.calculateLuminance(textColor or 0xFF000000.toInt()) < 0.4) {
+        view.setShadowLayer(4 * density, 0f, 0f, 0xE6FFFFFF.toInt())
+    } else {
+        view.setShadowLayer(2 * density, 0f, 0.5f * density, 0xB0000000.toInt())
+    }
+}
+
 /** Get the actual folder anim duration with user's speed setting applied in milliseconds */
 fun getFolderAnimDuration(context: Context): Int {
     val prefs2 = PreferenceManager2.getInstance(context)

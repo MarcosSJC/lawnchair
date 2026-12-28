@@ -365,8 +365,10 @@ public class FolderPagedView extends PagedView<PageIndicatorDots> implements Cli
 
         if (icon instanceof BubbleTextView btv) {
             // Fork: dark or light names depending on the folder background.
-            btv.setTextColor(app.lawnchair.util.LawnchairUtilsKt.resolveFolderTextColor(
-                    getContext()));
+            int forkColor = app.lawnchair.util.LawnchairUtilsKt.resolveFolderTextColor(
+                    getContext());
+            btv.setTextColor(forkColor);
+            app.lawnchair.util.LawnchairUtilsKt.applyFolderTextShadow(btv, forkColor);
         }
         icon.setOnClickListener(mFolder.mActivityContext.getItemOnClickListener());
         icon.setOnLongClickListener(mFolder);

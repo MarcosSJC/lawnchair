@@ -112,21 +112,33 @@ public class DoubleShadowBubbleTextView extends BubbleTextView {
             return;
         }
         int alpha = Color.alpha(getCurrentTextColor());
+        // Fork: dark text gets a wider, centered light glow. A thin light shadow behind dark text
+        // cannot be seen, especially on the bright wallpapers that bring dark text.
+        boolean forkGlow = androidx.core.graphics.ColorUtils.calculateLuminance(
+                getCurrentTextColor() | 0xFF000000) < 0.4;
+        float density = getResources().getDisplayMetrics().density;
+        float ambientBlur = forkGlow
+                ? Math.max(mShadowInfo.getAmbientShadowBlur() * 2.5f, 4 * density)
+                : mShadowInfo.getAmbientShadowBlur();
 
         // We enhance the shadow by drawing the shadow twice
-        getPaint().setShadowLayer(mShadowInfo.getAmbientShadowBlur(), 0, 0,
+        getPaint().setShadowLayer(ambientBlur, 0, 0,
                 getTextShadowColor(mShadowInfo.getAmbientShadowColor(), alpha));
 
         drawWithoutDot(canvas);
+        if (forkGlow) {
+            drawWithoutDot(canvas);
+        }
         canvas.save();
         canvas.clipRect(getScrollX(), getScrollY() + getExtendedPaddingTop(),
                 getScrollX() + getWidth(),
                 getScrollY() + getHeight());
 
         getPaint().setShadowLayer(
-                mShadowInfo.getKeyShadowBlur(),
-                mShadowInfo.getKeyShadowOffsetX(),
-                mShadowInfo.getKeyShadowOffsetY(),
+                forkGlow ? Math.max(mShadowInfo.getKeyShadowBlur(), 1.5f * density)
+                        : mShadowInfo.getKeyShadowBlur(),
+                forkGlow ? 0 : mShadowInfo.getKeyShadowOffsetX(),
+                forkGlow ? 0 : mShadowInfo.getKeyShadowOffsetY(),
                 getTextShadowColor(mShadowInfo.getKeyShadowColor(), alpha));
         drawWithoutDot(canvas);
         canvas.restore();

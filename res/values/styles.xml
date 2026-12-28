@@ -109,9 +109,9 @@
     <style name="LauncherTheme.DarkText" parent="@style/LauncherTheme">
         <item name="workspaceTextColor">@color/workspace_text_color_dark</item>
         <!-- Fork: a soft light glow behind dark text, like the dark shadow behind light text. -->
-        <item name="workspaceShadowColor">#99FFFFFF</item>
-        <item name="workspaceAmbientShadowColor">#40FFFFFF</item>
-        <item name="workspaceKeyShadowColor">#73FFFFFF</item>
+        <item name="workspaceShadowColor">#E6FFFFFF</item>
+        <item name="workspaceAmbientShadowColor">#CCFFFFFF</item>
+        <item name="workspaceKeyShadowColor">#E6FFFFFF</item>
         <item name="isWorkspaceDarkText">true</item>
         <item name="workspaceAccentColor">@color/workspace_accent_color_dark</item>
         <item name="dropTargetHoverTextColor">@color/drop_target_hover_text_color_dark</item>
@@ -165,9 +165,9 @@
         <item name="android:colorControlHighlight">#19212121</item>
         <item name="workspaceTextColor">@color/workspace_text_color_dark</item>
         <!-- Fork: a soft light glow behind dark text, like the dark shadow behind light text. -->
-        <item name="workspaceShadowColor">#99FFFFFF</item>
-        <item name="workspaceAmbientShadowColor">#40FFFFFF</item>
-        <item name="workspaceKeyShadowColor">#73FFFFFF</item>
+        <item name="workspaceShadowColor">#E6FFFFFF</item>
+        <item name="workspaceAmbientShadowColor">#CCFFFFFF</item>
+        <item name="workspaceKeyShadowColor">#E6FFFFFF</item>
         <item name="isWorkspaceDarkText">true</item>
         <item name="workspaceAccentColor">@color/workspace_accent_color_dark</item>
         <item name="dropTargetHoverTextColor">@color/drop_target_hover_text_color_dark</item>

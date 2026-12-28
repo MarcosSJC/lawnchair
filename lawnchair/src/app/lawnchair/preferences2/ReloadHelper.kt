@@ -39,7 +39,11 @@ class ReloadHelper(private val context: Context) {
     }
 
     fun recreate() {
-        LawnchairLauncher.instance?.recreateIfNotScheduled()
+        // Fork: like reloadGrid, wait for the value just set to reach the cache. Without this the
+        // launcher came back with the old theme (e.g. Text color stayed dark after picking Light).
+        PreferenceManager2.getInstance(context).withFreshCache {
+            Executors.MAIN_EXECUTOR.execute { LawnchairLauncher.instance?.recreateIfNotScheduled() }
+        }
     }
 
     fun restart() {

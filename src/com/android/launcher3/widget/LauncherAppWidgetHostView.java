@@ -265,7 +265,38 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         if (wanted != mGlassActive) {
             mGlassActive = wanted;
         }
+        forkApplyTextShadows(this, wanted);
         invalidate();
+    }
+
+    /** Texts that got a glass shadow from us, so it can be taken away again. */
+    private final java.util.Set<android.widget.TextView> mGlassShadowed =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /**
+     * With the widget's own background gone, its texts sit on the wallpaper: give them the same
+     * lift as the home-screen labels (dark shadow under light text, light glow around dark text).
+     */
+    private void forkApplyTextShadows(View v, boolean on) {
+        if (v instanceof android.widget.TextView tv) {
+            if (on) {
+                int c = tv.getCurrentTextColor();
+                float d = getResources().getDisplayMetrics().density;
+                boolean darkText = androidx.core.graphics.ColorUtils.calculateLuminance(c) < 0.4;
+                if (darkText) {
+                    tv.setShadowLayer(4 * d, 0, 0, 0xE6FFFFFF);
+                } else {
+                    tv.setShadowLayer(3 * d, 0, 0.75f * d, 0xE6000000);
+                }
+                mGlassShadowed.add(tv);
+            } else if (mGlassShadowed.remove(tv)) {
+                tv.setShadowLayer(0, 0, 0, 0);
+            }
+        } else if (v instanceof ViewGroup vg) {
+            for (int i = 0; i < vg.getChildCount(); i++) {
+                forkApplyTextShadows(vg.getChildAt(i), on);
+            }
+        }
     }
 
     private static void forkSetBackgroundVisible(View v, boolean visible) {
@@ -341,7 +372,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         boolean night = (getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        mGlassTint.setColor(night ? 0x73101418 : 0x8CF4F6F8);
+        mGlassTint.setColor(night ? 0x40101418 : 0x59F4F6F8);
         canvas.drawRoundRect(mGlassRect, radius, radius, mGlassTint);
         canvas.drawRoundRect(mGlassRect, radius, radius, mGlassFill);
         mGlassRect.inset(rim / 2, rim / 2);

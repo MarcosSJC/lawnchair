@@ -3158,8 +3158,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     item.spanY, child, mTargetCell);
         } else if ((mDragMode == DRAG_MODE_NONE || mDragMode == DRAG_MODE_REORDER)
                 && (mLastReorderX != reorderX || mLastReorderY != reorderY)
-                && targetCellDistance < mDragTargetLayout.getReorderRadius(mTargetCell, item.spanX,
-                item.spanY)) {
+                && (forkIsDockPushPage() || targetCellDistance < mDragTargetLayout
+                        .getReorderRadius(mTargetCell, item.spanX, item.spanY))) {
             mReorderAlarm.cancelAlarm();
             mLastReorderX = reorderX;
             mLastReorderY = reorderY;
@@ -3318,8 +3318,20 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         return null;
     }
 
+    /** Fork: the drag is over a dock page that still has a free cell to push icons into. */
+    private boolean forkIsDockPushPage() {
+        return mDragTargetLayout != null && mLauncher.isHotseatLayout(mDragTargetLayout)
+                && mDragTargetLayout.findCellForSpan(new int[2], 1, 1);
+    }
+
     private void manageFolderFeedback(float distance, DragObject dragObject) {
-        if (distance > mDragTargetLayout.getFolderCreationRadius(mTargetCell)) {
+        // Fork: on a dock page with a free cell, only an icon held right on top of another makes
+        // a folder (smaller zone); beside it or a bit above, the icons are pushed instead.
+        float folderRadius = mDragTargetLayout.getFolderCreationRadius(mTargetCell);
+        if (forkIsDockPushPage()) {
+            folderRadius *= 0.7f;
+        }
+        if (distance > folderRadius) {
             if ((mDragMode == DRAG_MODE_ADD_TO_FOLDER
                     || mDragMode == DRAG_MODE_CREATE_FOLDER)) {
                 setDragMode(DRAG_MODE_NONE);

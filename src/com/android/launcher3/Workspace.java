@@ -2802,7 +2802,6 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     // Fork: holding a dragged item at the left or right edge of a paged dock turns the dock page.
     private static final int FORK_DOCK_FLIP_DELAY = 500;
-    private static final int FORK_DOCK_FLIP_REPEAT = 900;
     private int mForkDockFlipDir;
     private final Runnable mForkDockFlip = new Runnable() {
         @Override
@@ -2813,7 +2812,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (pager.forkSnapToNeighbour(mForkDockFlipDir > 0)) {
                 performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             }
-            postDelayed(this, FORK_DOCK_FLIP_REPEAT);
+            // One page per visit to the edge: leave the edge and come back to turn again.
         }
     };
 
@@ -2823,14 +2822,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         HotseatPagedView pager = hotseat == null ? null : hotseat.getPagedView();
         if (pager != null && pager.isPagingEnabled() && pager.getPageCount() > 1
                 && mDragTargetLayout != null && mLauncher.isHotseatLayout(mDragTargetLayout)) {
-            float[] xy = new float[] { d.x, d.y };
-            mLauncher.getDragLayer().getDescendantCoordRelativeToSelf(this, xy, true);
-            mLauncher.getDragLayer().mapCoordInSelfToDescendant(pager, xy);
-            float edge = Math.max(pager.getWidth() * 0.12f,
-                    32 * getResources().getDisplayMetrics().density);
-            if (xy[0] < edge) {
+            // d.x is already in drag-layer coordinates; compare it to the pager's on-screen
+            // bounds (without the pager's own page scroll, which made every page past the
+            // first look like the right edge).
+            android.graphics.Rect bounds = new android.graphics.Rect();
+            mLauncher.getDragLayer().getDescendantRectRelativeToSelf(pager, bounds);
+            float x = d.x - bounds.left;
+            float w = bounds.width();
+            float edge = Math.max(w * 0.06f, 20 * getResources().getDisplayMetrics().density);
+            if (x < edge) {
                 dir = -1;
-            } else if (xy[0] > pager.getWidth() - edge) {
+            } else if (x > w - edge) {
                 dir = 1;
             }
         }

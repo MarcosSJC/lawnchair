@@ -409,32 +409,6 @@ public class AppWidgetResizeFrame extends AbstractFloatingView implements View.O
                         android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
         second.topMargin = (int) (8 * d);
         box.addView(scaleBtn, second);
-        // Fork: per-widget glass toggle, shown while "Widgets em vidro" is on.
-        if (LauncherAppWidgetHostView.isGlassWidgetsOn(getContext())) {
-            final android.widget.TextView glassBtn = new android.widget.TextView(getContext());
-            glassBtn.setBackground(bg.getConstantState().newDrawable());
-            glassBtn.setTextColor(0xFFFFFFFF);
-            glassBtn.setTextSize(14);
-            glassBtn.setPadding(btn.getPaddingLeft(), btn.getPaddingTop(),
-                    btn.getPaddingRight(), btn.getPaddingBottom());
-            Runnable refreshGlass = () -> glassBtn.setText(
-                    LauncherAppWidgetHostView.isGlassOffForWidget(getContext(), info.appWidgetId)
-                    ? "Vidro: desligado" : "Vidro: ligado");
-            refreshGlass.run();
-            glassBtn.setOnClickListener(v -> {
-                LauncherAppWidgetHostView.setGlassOffForWidget(getContext(), info.appWidgetId,
-                        !LauncherAppWidgetHostView.isGlassOffForWidget(getContext(),
-                                info.appWidgetId));
-                refreshGlass.run();
-                widget.forkApplyGlass();
-            });
-            android.widget.LinearLayout.LayoutParams third =
-                    new android.widget.LinearLayout.LayoutParams(
-                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                            android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-            third.topMargin = (int) (8 * d);
-            box.addView(glassBtn, third);
-        }
         root.addView(box, lp);
         mMarginButton = box;
     }

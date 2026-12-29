@@ -2802,6 +2802,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     // Fork: holding a dragged item at the left or right edge of a paged dock turns the dock page.
     private static final int FORK_DOCK_FLIP_DELAY = 500;
+    private static final int FORK_DOCK_FLIP_REPEAT = 1000;
     private int mForkDockFlipDir;
     private final Runnable mForkDockFlip = new Runnable() {
         @Override
@@ -2812,7 +2813,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (pager.forkSnapToNeighbour(mForkDockFlipDir > 0)) {
                 performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
             }
-            // One page per visit to the edge: leave the edge and come back to turn again.
+            // Keep turning while the icon stays at the edge.
+            postDelayed(this, FORK_DOCK_FLIP_REPEAT);
         }
     };
 
@@ -2827,12 +2829,26 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // first look like the right edge).
             android.graphics.Rect bounds = new android.graphics.Rect();
             mLauncher.getDragLayer().getDescendantRectRelativeToSelf(pager, bounds);
-            float x = d.x - bounds.left;
-            float w = bounds.width();
-            float edge = Math.max(w * 0.06f, 20 * getResources().getDisplayMetrics().density);
-            if (x < edge) {
+            // Use the dragged icon's visual centre, so the page only turns once about half of
+            // the icon is past the dock's edge (not merely when the finger is near it).
+            // DragObject coordinates are relative to the Workspace including its page scroll:
+            // convert the icon centre and the finger to drag-layer (screen) coordinates.
+            float[] center = d.getVisualCenter(null);
+            mLauncher.getDragLayer().getDescendantCoordRelativeToSelf(this, center, true);
+            float[] finger = new float[] { d.x, d.y };
+            mLauncher.getDragLayer().getDescendantCoordRelativeToSelf(this, finger, true);
+            int left = Math.max(bounds.left, 0);
+            int right = Math.min(bounds.right, mLauncher.getDragLayer().getWidth());
+            float x = center[0] - left;
+            float w = right - left;
+            float edge = 6 * getResources().getDisplayMetrics().density;
+            // Fallback: if the icon was grabbed off-centre its centre may never reach the edge,
+            // so a finger pressed right against the screen edge also counts.
+            float fingerEdge = 4 * getResources().getDisplayMetrics().density;
+            float fx = finger[0] - left;
+            if (x < edge || fx < fingerEdge) {
                 dir = -1;
-            } else if (x > w - edge) {
+            } else if (x > w - edge || fx > w - fingerEdge) {
                 dir = 1;
             }
         }

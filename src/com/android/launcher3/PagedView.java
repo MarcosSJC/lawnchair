@@ -1935,6 +1935,26 @@ public abstract class PagedView<T extends View & PageIndicator> extends ViewGrou
         return Math.abs(delta) > 0;
     }
 
+    /**
+     * Fork: moves one page forward (higher index) or back. At an end that wraps, it goes on past
+     * the end into the wrapped copy of the page at the other end, as a swipe would.
+     */
+    public boolean forkSnapToNeighbour(boolean forward) {
+        int cur = getNextPage();
+        int target = cur + (forward ? 1 : -1);
+        if (target >= 0 && target < getChildCount()) {
+            return snapToPage(target);
+        }
+        boolean maxEnd = forward != mIsRtl;
+        if (!canWrapPastEnd(maxEnd) || getWrapScreenDistance() == 0) {
+            return false;
+        }
+        int targetPage = forward ? 0 : getChildCount() - 1;
+        int targetScroll = maxEnd ? getMaxScrollWithWrap() : getMinScrollWithWrap();
+        int delta = targetScroll - mOrientationHandler.getPrimaryScroll(this);
+        return snapToPage(targetPage, delta, getSnapAnimationDuration());
+    }
+
     public boolean scrollLeft() {
         if (getNextPage() > 0) {
             snapToPage(getNextPage() - getPanelCount());

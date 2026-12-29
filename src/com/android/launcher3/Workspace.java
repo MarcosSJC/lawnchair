@@ -594,6 +594,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      */
     @Override
     public void onDragEnd() {
+        forkCancelDockEdgeFlip();
         if (ENFORCE_DRAG_EVENT_ORDER) {
             enforceDragParity("onDragEnd", 0, 0);
         }
@@ -2799,8 +2800,57 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         setDropLayoutForDragObject(d, mDragViewVisualCenter[0], mDragViewVisualCenter[1]);
     }
 
+    // Fork: holding a dragged item at the left or right edge of a paged dock turns the dock page.
+    private static final int FORK_DOCK_FLIP_DELAY = 500;
+    private static final int FORK_DOCK_FLIP_REPEAT = 900;
+    private int mForkDockFlipDir;
+    private final Runnable mForkDockFlip = new Runnable() {
+        @Override
+        public void run() {
+            Hotseat hotseat = mLauncher.getHotseat();
+            HotseatPagedView pager = hotseat == null ? null : hotseat.getPagedView();
+            if (pager == null || mForkDockFlipDir == 0) return;
+            if (pager.forkSnapToNeighbour(mForkDockFlipDir > 0)) {
+                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+            }
+            postDelayed(this, FORK_DOCK_FLIP_REPEAT);
+        }
+    };
+
+    private void forkUpdateDockEdgeFlip(DragObject d) {
+        int dir = 0;
+        Hotseat hotseat = mLauncher.getHotseat();
+        HotseatPagedView pager = hotseat == null ? null : hotseat.getPagedView();
+        if (pager != null && pager.isPagingEnabled() && pager.getPageCount() > 1
+                && mDragTargetLayout != null && mLauncher.isHotseatLayout(mDragTargetLayout)) {
+            float[] xy = new float[] { d.x, d.y };
+            mLauncher.getDragLayer().getDescendantCoordRelativeToSelf(this, xy, true);
+            mLauncher.getDragLayer().mapCoordInSelfToDescendant(pager, xy);
+            float edge = Math.max(pager.getWidth() * 0.12f,
+                    32 * getResources().getDisplayMetrics().density);
+            if (xy[0] < edge) {
+                dir = -1;
+            } else if (xy[0] > pager.getWidth() - edge) {
+                dir = 1;
+            }
+        }
+        if (dir != mForkDockFlipDir) {
+            removeCallbacks(mForkDockFlip);
+            mForkDockFlipDir = dir;
+            if (dir != 0) {
+                postDelayed(mForkDockFlip, FORK_DOCK_FLIP_DELAY);
+            }
+        }
+    }
+
+    private void forkCancelDockEdgeFlip() {
+        removeCallbacks(mForkDockFlip);
+        mForkDockFlipDir = 0;
+    }
+
     @Override
     public void onDragExit(DragObject d) {
+        forkCancelDockEdgeFlip();
         if (ENFORCE_DRAG_EVENT_ORDER) {
             enforceDragParity("onDragExit", -1, 0);
         }
@@ -2975,6 +3025,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 mSpringLoadedDragController.setAlarm(mDragTargetLayout);
             }
         }
+
+        forkUpdateDockEdgeFlip(d);
 
         // Handle the drag over
         if (mDragTargetLayout != null) {

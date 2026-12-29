@@ -188,7 +188,39 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     private final android.graphics.RectF mGlassRect = new android.graphics.RectF();
     private final Rect mGlassBounds = new Rect();
     private final Rect mGlassShaderBounds = new Rect();
+    private final android.graphics.Paint mGlassBlurPaint =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Paint mGlassTint =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Matrix mGlassMatrix = new android.graphics.Matrix();
+    private final int[] mGlassPos = new int[2];
+    @Nullable private android.graphics.Bitmap mGlassBlurBitmap;
     private boolean mGlassActive;
+
+    /**
+     * Where the top-left of this widget sits on screen when its home page is at rest (pages
+     * scroll sideways, but the wallpaper behind them stays put).
+     */
+    private void forkRestScreenPosition(int[] out) {
+        int x = 0, y = 0;
+        View v = this;
+        while (v.getParent() instanceof View p && !(p instanceof com.android.launcher3.CellLayout)) {
+            x += v.getLeft() - p.getScrollX();
+            y += v.getTop() - p.getScrollY();
+            v = p;
+        }
+        if (v.getParent() instanceof com.android.launcher3.CellLayout cl
+                && cl.getParent() instanceof com.android.launcher3.Workspace<?> ws) {
+            x += v.getLeft() + cl.getLeft() - ws.getScrollForPage(ws.indexOfChild(cl));
+            y += v.getTop() + cl.getTop();
+            int[] wsPos = new int[2];
+            ws.getLocationOnScreen(wsPos);
+            out[0] = wsPos[0] + x;
+            out[1] = wsPos[1] + y;
+            return;
+        }
+        getLocationOnScreen(out);
+    }
     @Nullable private View mGlassClearedView;
 
     /** Whether glass is turned off for this one widget. */
@@ -272,7 +304,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
             // Soft light fill, a little brighter at the top, like frosted glass catching light.
             mGlassFill.setShader(new android.graphics.LinearGradient(
                     0, mGlassBounds.top, 0, mGlassBounds.bottom,
-                    new int[] { 0x38FFFFFF, 0x1FFFFFFF, 0x14FFFFFF },
+                    new int[] { 0x26FFFFFF, 0x0AFFFFFF, 0x00FFFFFF },
                     new float[] { 0f, 0.45f, 1f }, android.graphics.Shader.TileMode.CLAMP));
             // Bright rim, strongest at the top-left and bottom-right edges.
             mGlassRim.setStyle(android.graphics.Paint.Style.STROKE);
@@ -284,6 +316,33 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
         }
         float radius = getEnforcedCornerRadius() > 0 ? getEnforcedCornerRadius() : 20 * d;
         mGlassRect.set(mGlassBounds);
+        // Frosted wallpaper behind the widget, lined up with the real wallpaper on screen.
+        android.graphics.Bitmap blur = ForkGlassWallpaper.get(getContext(), this);
+        if (blur != null) {
+            if (mGlassBlurPaint.getShader() == null || mGlassBlurBitmap != blur) {
+                mGlassBlurBitmap = blur;
+                mGlassBlurPaint.setShader(new android.graphics.BitmapShader(blur,
+                        android.graphics.Shader.TileMode.CLAMP,
+                        android.graphics.Shader.TileMode.CLAMP));
+                mGlassBlurPaint.setFilterBitmap(true);
+            }
+            Rect screen = ForkGlassWallpaper.screenBounds(getContext());
+            float s = Math.max(screen.width() / (float) blur.getWidth(),
+                    screen.height() / (float) blur.getHeight());
+            float offX = (blur.getWidth() * s - screen.width()) / 2f;
+            float offY = (blur.getHeight() * s - screen.height()) / 2f;
+            forkRestScreenPosition(mGlassPos);
+            mGlassMatrix.setScale(s, s);
+            mGlassMatrix.postTranslate(-offX - mGlassPos[0], -offY - mGlassPos[1]);
+            mGlassBlurPaint.getShader().setLocalMatrix(mGlassMatrix);
+            canvas.drawRoundRect(mGlassRect, radius, radius, mGlassBlurPaint);
+        }
+        // Tint matching the widgets' text: dark glass in night mode (light text), light otherwise.
+        boolean night = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        mGlassTint.setColor(night ? 0x73101418 : 0x8CF4F6F8);
+        canvas.drawRoundRect(mGlassRect, radius, radius, mGlassTint);
         canvas.drawRoundRect(mGlassRect, radius, radius, mGlassFill);
         mGlassRect.inset(rim / 2, rim / 2);
         canvas.drawRoundRect(mGlassRect, radius, radius, mGlassRim);

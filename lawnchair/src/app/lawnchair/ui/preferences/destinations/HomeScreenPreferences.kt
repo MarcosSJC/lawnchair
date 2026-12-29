@@ -160,6 +160,11 @@ fun HomeScreenPreferences(
         }
         PreferenceGroup(heading = stringResource(R.string.style)) {
             HomeScreenTextColorPreference()
+            SwitchPreference(
+                prefs.forkGlassWidgets.getAdapter(),
+                label = stringResource(id = R.string.fork_glass_widgets_label),
+                description = stringResource(id = R.string.fork_glass_widgets_description),
+            )
             OverlayHandlerPreference(
                 adapter = prefs2.closingAppOverlay.getAdapter(),
                 label = stringResource(id = R.string.app_closing_animation),

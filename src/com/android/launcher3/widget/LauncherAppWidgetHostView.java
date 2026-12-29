@@ -172,6 +172,121 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
         // The provider info or the views might have changed.
         checkIfAutoAdvance();
+        // Fork: a RemoteViews update can bring the widget's own background back.
+        post(this::forkApplyGlass);
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Fork: "glass widgets". The widget's own background is made transparent and the launcher
+    // draws a translucent glass panel (soft light fill, bright rim) behind its content.
+
+    private static final String FORK_PREFS = "fork_prefs";
+    private final android.graphics.Paint mGlassFill =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Paint mGlassRim =
+            new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.RectF mGlassRect = new android.graphics.RectF();
+    private final Rect mGlassBounds = new Rect();
+    private final Rect mGlassShaderBounds = new Rect();
+    private boolean mGlassActive;
+    @Nullable private View mGlassClearedView;
+
+    /** Whether glass is turned off for this one widget. */
+    public static boolean isGlassOffForWidget(Context context, int appWidgetId) {
+        return context.getSharedPreferences(FORK_PREFS, Context.MODE_PRIVATE)
+                .getBoolean("glass_off_widget_" + appWidgetId, false);
+    }
+
+    public static void setGlassOffForWidget(Context context, int appWidgetId, boolean off) {
+        context.getSharedPreferences(FORK_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean("glass_off_widget_" + appWidgetId, off).apply();
+    }
+
+    /** Whether the global "glass widgets" setting is on. */
+    public static boolean isGlassWidgetsOn(Context context) {
+        return app.lawnchair.preferences.PreferenceManager.getInstance(context)
+                .getForkGlassWidgets().get();
+    }
+
+    private boolean forkGlassWanted() {
+        if (getAppWidgetId() == -1 || getChildCount() == 0) return false;
+        // Only real widget content (inflated from RemoteViews) carries this tag; loading,
+        // error and launcher-made views (e.g. At a Glance) are left alone.
+        if (getChildAt(0).getTag(android.R.id.widget_frame) == null) return false;
+        return isGlassWidgetsOn(getContext())
+                && !isGlassOffForWidget(getContext(), getAppWidgetId());
+    }
+
+    /** Re-evaluates and applies (or removes) the glass look. */
+    public void forkApplyGlass() {
+        boolean wanted = forkGlassWanted();
+        View bg = wanted ? RoundedCornerEnforcement.findBackground(this) : null;
+        if (bg == this) bg = null;
+        if (mGlassClearedView != null && mGlassClearedView != bg) {
+            forkSetBackgroundVisible(mGlassClearedView, true);
+            mGlassClearedView = null;
+        }
+        if (bg != null) {
+            forkSetBackgroundVisible(bg, false);
+            mGlassClearedView = bg;
+        }
+        if (wanted != mGlassActive) {
+            mGlassActive = wanted;
+        }
+        invalidate();
+    }
+
+    private static void forkSetBackgroundVisible(View v, boolean visible) {
+        int alpha = visible ? 255 : 0;
+        android.graphics.drawable.Drawable d = v.getBackground();
+        if (d != null && d.getAlpha() != alpha) {
+            d.mutate().setAlpha(alpha);
+        }
+        // Widgets that mark an image as their background (android:id/background).
+        if (v.getId() == android.R.id.background && v instanceof android.widget.ImageView iv
+                && iv.getImageAlpha() != alpha) {
+            iv.setImageAlpha(alpha);
+        }
+    }
+
+    @Override
+    protected void dispatchDraw(android.graphics.Canvas canvas) {
+        if (mGlassActive) {
+            forkDrawGlass(canvas);
+        }
+        super.dispatchDraw(canvas);
+    }
+
+    private void forkDrawGlass(android.graphics.Canvas canvas) {
+        View bg = mGlassClearedView;
+        if (bg != null && bg.getWidth() > 0 && bg.getHeight() > 0) {
+            RoundedCornerEnforcement.computeRoundedRectangle(this, bg, mGlassBounds);
+        } else {
+            mGlassBounds.set(0, 0, getWidth(), getHeight());
+        }
+        if (mGlassBounds.isEmpty()) return;
+        float d = getResources().getDisplayMetrics().density;
+        float rim = 1.2f * d;
+        if (!mGlassBounds.equals(mGlassShaderBounds)) {
+            mGlassShaderBounds.set(mGlassBounds);
+            // Soft light fill, a little brighter at the top, like frosted glass catching light.
+            mGlassFill.setShader(new android.graphics.LinearGradient(
+                    0, mGlassBounds.top, 0, mGlassBounds.bottom,
+                    new int[] { 0x38FFFFFF, 0x1FFFFFFF, 0x14FFFFFF },
+                    new float[] { 0f, 0.45f, 1f }, android.graphics.Shader.TileMode.CLAMP));
+            // Bright rim, strongest at the top-left and bottom-right edges.
+            mGlassRim.setStyle(android.graphics.Paint.Style.STROKE);
+            mGlassRim.setStrokeWidth(rim);
+            mGlassRim.setShader(new android.graphics.LinearGradient(
+                    mGlassBounds.left, mGlassBounds.top, mGlassBounds.right, mGlassBounds.bottom,
+                    new int[] { 0xA6FFFFFF, 0x26FFFFFF, 0x1AFFFFFF, 0x73FFFFFF },
+                    new float[] { 0f, 0.35f, 0.65f, 1f }, android.graphics.Shader.TileMode.CLAMP));
+        }
+        float radius = getEnforcedCornerRadius() > 0 ? getEnforcedCornerRadius() : 20 * d;
+        mGlassRect.set(mGlassBounds);
+        canvas.drawRoundRect(mGlassRect, radius, radius, mGlassFill);
+        mGlassRect.inset(rim / 2, rim / 2);
+        canvas.drawRoundRect(mGlassRect, radius, radius, mGlassRim);
     }
 
     @Override
@@ -309,6 +424,7 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
         mIsScrollable = isTaggedAsScrollable() || checkScrollableRecursively(this);
+        forkApplyGlass();
     }
 
     /**

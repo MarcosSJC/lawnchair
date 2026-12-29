@@ -799,6 +799,8 @@
     <string name="color_light">Light</string>
     <string name="color_dark">Dark</string>
     <string name="fork_text_color_auto">Automatic (from the wallpaper)</string>
+    <string name="fork_glass_widgets_label">Glass widgets</string>
+    <string name="fork_glass_widgets_description">Translucent glass background on every widget. Turn it off for one widget by holding it.</string>
 
     <string name="force_rounded_widgets">Rounded corners</string>
     <string name="allow_widget_overlap">Allow overlap</string>

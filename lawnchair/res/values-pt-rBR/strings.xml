@@ -641,6 +641,8 @@ Essa nova versão é atualização Major e pode ser menos estável\".</string>
     <string name="color_light">Claro (texto branco)</string>
     <string name="color_dark">Escuro (texto preto)</string>
     <string name="fork_text_color_auto">Automático (pelo papel de parede)</string>
+    <string name="fork_glass_widgets_label">Widgets em vidro</string>
+    <string name="fork_glass_widgets_description">Fundo de vidro translúcido em todos os widgets. Para desligar em um widget, segure-o.</string>
     <string name="force_rounded_widgets">Cantos arredondados</string>
     <string name="allow_widget_overlap">Permitir a sobreposição</string>
     <string name="force_widget_resize_label">Forçar o redimensionamento de widgets</string>

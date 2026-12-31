@@ -33,7 +33,6 @@ import android.graphics.drawable.Drawable;
 import android.provider.Settings;
 import android.util.ArrayMap;
 import android.util.AttributeSet;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -126,8 +125,6 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
             top = target.bottom + offset;
         }
         int maxTop = dragLayer.getHeight() - insets.bottom - height;
-        Log.d("ForkMenu", "height=" + height + " targetTop=" + target.top + " top=" + top
-                + " maxTop=" + maxTop);
         top = Math.max(insets.top, Math.min(top, maxTop));
 
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) getLayoutParams();

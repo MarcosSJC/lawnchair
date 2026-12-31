@@ -319,11 +319,16 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
         int padL = cl.getPaddingLeft() + (cl.getParent() instanceof View v ? v.getPaddingLeft() : 0);
         int padR = cl.getPaddingRight() + (cl.getParent() instanceof View v ? v.getPaddingRight() : 0);
         int cellX = lp.getCellX();
-        if (cellX == 0) {
+        boolean firstColumn = cellX == 0;
+        boolean lastColumn = cellX + lp.cellHSpan >= mCountX;
+        // In RTL the columns are mirrored: column 0 is at the right edge.
+        boolean atLeft = invertLayoutHorizontally() ? lastColumn : firstColumn;
+        boolean atRight = invertLayoutHorizontally() ? firstColumn : lastColumn;
+        if (atLeft) {
             lp.x -= padL;
             lp.width += padL;
         }
-        if (cellX + lp.cellHSpan >= mCountX) {
+        if (atRight) {
             lp.width += padR;
         }
         // Fork: also bleed vertically over the page's own top/bottom padding.
@@ -440,6 +445,12 @@ public class ShortcutAndWidgetContainer extends ViewGroup implements FolderIcon.
     static void setProportional(android.content.Context context, int appWidgetId, boolean on) {
         context.getSharedPreferences("fork_prefs", android.content.Context.MODE_PRIVATE)
                 .edit().putBoolean("proportional_widget_" + appWidgetId, on).apply();
+    }
+
+    /** Fork: forgets a deleted widget's own settings, so a reused id starts clean. */
+    static void forgetWidget(android.content.Context context, int appWidgetId) {
+        context.getSharedPreferences("fork_prefs", android.content.Context.MODE_PRIVATE)
+                .edit().remove("proportional_widget_" + appWidgetId).apply();
     }
 
     private boolean isChildQsb(View child) {

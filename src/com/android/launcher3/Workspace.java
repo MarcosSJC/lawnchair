@@ -1030,7 +1030,32 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (!(v instanceof CellLayout)) {
             return 0;
         }
-        return ((CellLayout) v).getShortcutsAndWidgets().getChildCount();
+        ShortcutAndWidgetContainer container = ((CellLayout) v).getShortcutsAndWidgets();
+        int count = 0;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            // The smartspace view on the first page is not an item.
+            if (container.getChildAt(i).getTag() instanceof ItemInfo) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Fork: the page can be deleted from edit mode. The first page hosts the smartspace view
+     * while it is on, and the loader would bring that page back anyway.
+     */
+    public boolean canDeletePage(int pageIndex) {
+        if (pageIndex < 0 || pageIndex >= mScreenOrder.size()) {
+            return false;
+        }
+        int screenId = mScreenOrder.get(pageIndex);
+        if (isExtraEmptyScreen(screenId) || getReorderablePageGroupStarts().size() <= 1) {
+            return false;
+        }
+        return screenId != FIRST_SCREEN_ID || !PreferenceCacheExtensionsKt.firstCached(
+                PreferenceManager2.INSTANCE.get(getContext()).getEnableSmartspace(),
+                PreferenceManager2.INSTANCE.get(getContext()));
     }
 
     /**
@@ -1040,10 +1065,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (pageIndex < 0 || pageIndex >= mScreenOrder.size()) {
             return false;
         }
-        int screenId = mScreenOrder.get(pageIndex);
-        if (isExtraEmptyScreen(screenId) || getReorderablePageGroupStarts().size() <= 1) {
+        if (!canDeletePage(pageIndex)) {
             return false;
         }
+        int screenId = mScreenOrder.get(pageIndex);
         CellLayout cl = mWorkspaceScreens.get(screenId);
         if (cl == null) {
             return false;
@@ -2529,6 +2554,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                 int[] resultSpan = new int[2];
                 boolean forkFreeWidget = cell instanceof LauncherAppWidgetHostView
                         && !hasMovedIntoHotseat;
+                boolean forkOffsetCleared = false;
                 if (forkFreeWidget && !returnToOriginalCellToPreventShuffling) {
                     mTargetCell = dropTargetLayout.findNearestAreaIgnoreOccupied(
                             (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
@@ -2541,6 +2567,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                         // Fork: dropped over icons or widgets. Push them aside like an icon does
                         // and snap the widget to the cells.
                         forkFreeWidget = false;
+                        forkOffsetCleared = forkClearDropOffset(cell);
                         mTargetCell = dropTargetLayout.performReorder(
                                 (int) mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
                                 minSpanX, minSpanY, spanX, spanY, cell, mTargetCell, resultSpan,
@@ -2615,7 +2642,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     }
                     mLauncher.getModelWriter().modifyItemInDatabase(info, container, screenId,
                             lp.getCellX(), lp.getCellY(), item.spanX, item.spanY);
-                    if (forkFreeWidget) {
+                    if (forkFreeWidget || forkOffsetCleared) {
                         // Fork: the drop offset lives in the options (insets) column.
                         mLauncher.getModelWriter().updateItemInDatabase(info);
                     }
@@ -3092,6 +3119,31 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
      * cells. The offset is stored in the widget's insets. It is dropped again if the widget would
      * then cover an icon or another widget.
      */
+    /**
+     * Fork: a widget that snaps back into cells (dropped over items, which it pushes aside) loses
+     * the free offset it had, keeping only its size insets. Returns whether anything changed.
+     */
+    private boolean forkClearDropOffset(View cell) {
+        if (!(cell.getTag() instanceof LauncherAppWidgetInfo info)) {
+            return false;
+        }
+        int l = info.getInsetPx(LauncherAppWidgetInfo.INSET_LEFT);
+        int t = info.getInsetPx(LauncherAppWidgetInfo.INSET_TOP);
+        int r = info.getInsetPx(LauncherAppWidgetInfo.INSET_RIGHT);
+        int b = info.getInsetPx(LauncherAppWidgetInfo.INSET_BOTTOM);
+        int nl = Math.floorDiv(l + r, 12) * 6;
+        int nt = Math.floorDiv(t + b, 12) * 6;
+        if (nl == l && nt == t) {
+            return false;
+        }
+        info.setInsetPx(LauncherAppWidgetInfo.INSET_LEFT, nl);
+        info.setInsetPx(LauncherAppWidgetInfo.INSET_RIGHT, l + r - nl);
+        info.setInsetPx(LauncherAppWidgetInfo.INSET_TOP, nt);
+        info.setInsetPx(LauncherAppWidgetInfo.INSET_BOTTOM, t + b - nt);
+        cell.requestLayout();
+        return true;
+    }
+
     private void forkKeepDropOffset(CellLayout layout, View cell, CellLayoutLayoutParams lp) {
         if (!(cell.getTag() instanceof LauncherAppWidgetInfo info)
                 || !(cell.getParent() instanceof ShortcutAndWidgetContainer container)) {
@@ -3107,6 +3159,10 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         final int max = 378; // largest inset the options field can hold
         int dx = Math.round(mDragViewVisualCenter[0] - center[0] - (l - r) / 2f);
         int dy = Math.round(mDragViewVisualCenter[1] - center[1] - (t - b) / 2f);
+        // Insets are stored in 6 px steps: move by whole steps so both sides round the same way
+        // and the widget keeps its size.
+        dx = Math.round(dx / 6f) * 6;
+        dy = Math.round(dy / 6f) * 6;
         dx = Math.max(Math.max(-max - l, r - max), Math.min(dx, Math.min(max - l, r + max)));
         dy = Math.max(Math.max(-max - t, b - max), Math.min(dy, Math.min(max - t, b + max)));
         // A long press without a real move (finger jitter) keeps the widget where it is.

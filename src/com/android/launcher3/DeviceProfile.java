@@ -1518,23 +1518,31 @@ public class DeviceProfile {
         if (scale < 1f) {
             updateFolderCellSize(scale, res);
         }
-        compactFolder();
+        compactFolder(contentMaxWidth, contentMaxHeight);
     }
 
     /**
      * Fork: an open folder with One UI's measures, taken from a screenshot of it on the same
-     * phone: 68dp icons, 86dp between columns, 88dp between rows, one line of label.
+     * phone: 68dp icons, 86dp between columns, 88dp between rows, one line of label. Shrunk as a
+     * whole when that does not fit (landscape, small screens, large display size).
      */
-    private void compactFolder() {
-        folderChildIconSizePx = pxFromDp(68, mMetrics);
-        folderChildDrawablePaddingPx = pxFromDp(4, mMetrics);
+    private void compactFolder(int maxWidth, int maxHeight) {
+        float usedWidth = pxFromDp(86, mMetrics) * numFolderColumns + pxFromDp(8, mMetrics) * 2;
+        float usedHeight = pxFromDp(88, mMetrics) * numFolderRows + pxFromDp(2, mMetrics)
+                + pxFromDp(48, mMetrics);
+        float scale = Math.min(1f, Math.min(maxWidth / usedWidth, maxHeight / usedHeight));
+        if (scale <= 0f) {
+            scale = 1f;
+        }
+        folderChildIconSizePx = pxFromDp(68, mMetrics, scale);
+        folderChildDrawablePaddingPx = pxFromDp(4, mMetrics, scale);
         maxFolderChildTextLineCount = 1;
-        folderCellWidthPx = pxFromDp(86, mMetrics);
-        folderCellHeightPx = pxFromDp(88, mMetrics);
+        folderCellWidthPx = pxFromDp(86, mMetrics, scale);
+        folderCellHeightPx = pxFromDp(88, mMetrics, scale);
         folderCellLayoutBorderSpacePx = new Point(0, 0);
-        folderContentPaddingLeftRight = pxFromDp(8, mMetrics);
-        folderContentPaddingTop = pxFromDp(2, mMetrics);
-        folderFooterHeightPx = pxFromDp(48, mMetrics);
+        folderContentPaddingLeftRight = pxFromDp(8, mMetrics, scale);
+        folderContentPaddingTop = pxFromDp(2, mMetrics, scale);
+        folderFooterHeightPx = pxFromDp(48, mMetrics, scale);
     }
 
     private void updateFolderCellSize(float scale, Resources res) {

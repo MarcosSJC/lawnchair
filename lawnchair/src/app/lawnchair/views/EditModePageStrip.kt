@@ -280,6 +280,14 @@ class EditModePageStrip @JvmOverloads constructor(
         val starts = ws.reorderablePageGroupStarts
         if (group !in 0 until starts.size()) return
         val page = starts.get(group)
+        if (!ws.canDeletePage(page)) {
+            android.widget.Toast.makeText(
+                context,
+                "A primeira página mostra o Em resumo e não pode ser excluída.",
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+            return
+        }
         val count = ws.getPageItemCount(page)
         val doDelete = {
             if (ws.deletePageFromEditMode(page)) {
@@ -292,7 +300,7 @@ class EditModePageStrip @JvmOverloads constructor(
         }
         android.app.AlertDialog.Builder(context)
             .setTitle("Excluir página?")
-            .setMessage("Os $count itens desta página também serão removidos da tela inicial.")
+            .setMessage((if (count == 1) "O item desta página também será removido" else "Os $count itens desta página também serão removidos") + " da tela inicial.")
             .setPositiveButton("Excluir") { _, _ -> doDelete() }
             .setNegativeButton("Cancelar", null)
             .show()

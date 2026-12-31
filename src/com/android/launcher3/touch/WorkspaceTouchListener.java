@@ -36,7 +36,6 @@ import android.content.Context;
 import android.graphics.PointF;
 import android.graphics.Rect;
 import android.view.GestureDetector;
-import android.view.ScaleGestureDetector;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -86,9 +85,6 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
     private boolean mDoubleTapPending = false;
 
     // Fork: pinch in on the home screen opens the screen edit mode.
-    private final ScaleGestureDetector mScaleDetector;
-    private float mPinchTotal = 1f;
-    private boolean mPinchTriggered = false;
 
     DevicePolicyManager mDpm;
 
@@ -99,28 +95,6 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
         // likely to cause movement.
         mTouchSlop = 2 * ViewConfiguration.get(launcher).getScaledTouchSlop();
         mGestureDetector = new GestureDetector(workspace.getContext(), this);
-        mScaleDetector = new ScaleGestureDetector(workspace.getContext(),
-                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
-                    @Override
-                    public boolean onScaleBegin(ScaleGestureDetector d) {
-                        mPinchTotal = 1f;
-                        mPinchTriggered = false;
-                        return true;
-                    }
-
-                    @Override
-                    public boolean onScale(ScaleGestureDetector d) {
-                        mPinchTotal *= d.getScaleFactor();
-                        if (!mPinchTriggered && mPinchTotal < 0.0f
-                                && mLauncher.isInState(
-                                        com.android.launcher3.LauncherState.NORMAL)) {
-                            mPinchTriggered = true;
-                            mLauncher.getStateManager().goToState(
-                                    com.android.launcher3.LauncherState.EDIT_MODE);
-                        }
-                        return true;
-                    }
-                });
         mDpm = (DevicePolicyManager) workspace.getContext().getSystemService(Context.DEVICE_POLICY_SERVICE);
     }
 
@@ -132,7 +106,6 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
         }
 
         mGestureDetector.onTouchEvent(ev);
-        mScaleDetector.onTouchEvent(ev);
 
         if (mDoubleTapPending) {
             if (action == ACTION_UP || action == ACTION_CANCEL) {

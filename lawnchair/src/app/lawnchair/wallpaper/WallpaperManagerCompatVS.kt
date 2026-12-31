@@ -24,17 +24,24 @@ internal class WallpaperManagerCompatVS(context: Context) : WallpaperManagerComp
     override var wallpaperColors: WallpaperColorsCompat? = null
         private set
 
+    /** Last brightness hints measured from the wallpaper image (0 until the first measure). */
+    @Volatile
+    private var lastMeasuredHints = 0
+
     init {
         wallpaperManager.addOnColorsChangedListener(
             { colors, which ->
                 if ((which and WallpaperManager.FLAG_SYSTEM) != 0) {
                     update(colors)
                     notifyChange()
+                    if (colors == null) measureInBackground()
                 }
             },
             Handler(Looper.getMainLooper()),
         )
-        update(wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM))
+        val initialColors = wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+        update(initialColors)
+        if (initialColors == null) measureInBackground()
 
         // Fork: One UI may not report color changes to third-party apps. The wallpaper-changed
         // broadcast still arrives, so measure the new wallpaper then.
@@ -45,22 +52,37 @@ internal class WallpaperManagerCompatVS(context: Context) : WallpaperManagerComp
                     Executors.UI_HELPER_EXECUTOR.execute {
                         val colors = wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
                         if (colors != null) return@execute // the colors callback handles it
-                        val hints = measureBrightnessHints()
-                        Executors.MAIN_EXECUTOR.execute {
-                            val old = wallpaperColors
-                            update(null, hints)
-                            if (old?.colorHints != wallpaperColors?.colorHints ||
-                                old?.primaryColor != wallpaperColors?.primaryColor
-                            ) {
-                                notifyChange()
-                            }
-                        }
+                        measureInBackground()
                     }
                 }
             },
             IntentFilter(Intent.ACTION_WALLPAPER_CHANGED),
             ContextCompat.RECEIVER_EXPORTED,
         )
+    }
+
+    /**
+     * Fork: decodes and measures the wallpaper off the main thread, then applies the result on
+     * the main thread and tells listeners if it changed.
+     */
+    private fun measureInBackground() {
+        Executors.UI_HELPER_EXECUTOR.execute {
+            val hints = measureBrightnessHints()
+            lastMeasuredHints = hints
+            Executors.MAIN_EXECUTOR.execute {
+                // The platform started reporting colors meanwhile: those win.
+                if (wallpaperManager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) != null) {
+                    return@execute
+                }
+                val old = wallpaperColors
+                update(null, hints)
+                if (old?.colorHints != wallpaperColors?.colorHints ||
+                    old?.primaryColor != wallpaperColors?.primaryColor
+                ) {
+                    notifyChange()
+                }
+            }
+        }
     }
 
     /**
@@ -76,7 +98,9 @@ internal class WallpaperManagerCompatVS(context: Context) : WallpaperManagerComp
             // Samsung still exposes the seed it computed for the current wallpaper.
             // Fork: One UI hides the brightness hints too, so the "automatic" text color was always
             // white. Measure the wallpaper image ourselves (needs all-files access on Android 13+).
-            val hints = measuredHints ?: measureBrightnessHints()
+            // Never decode the image here (main thread): use the last measure, refreshed by
+            // measureInBackground().
+            val hints = measuredHints ?: lastMeasuredHints
             this.wallpaperColors = getSamsungSeedColor()?.let { WallpaperColorsCompat(it, hints) }
                 ?: if (hints != 0) WallpaperColorsCompat(Color.GRAY, hints) else null
             return
@@ -144,11 +168,10 @@ internal class WallpaperManagerCompatVS(context: Context) : WallpaperManagerComp
             var hints = 0
             if (mean > 0.45 && dark < pixels.size * 0.10) hints = hints or HINT_SUPPORTS_DARK_TEXT
             if (mean < 0.25) hints = hints or HINT_SUPPORTS_DARK_THEME
-            Log.d("ForkWallpaper", "brightness mean=$mean dark=$dark/${pixels.size} hints=$hints")
             hints
         } ?: 0
     } catch (e: Exception) {
-        Log.d("ForkWallpaper", "cannot read wallpaper: $e")
+        Log.w("ForkWallpaper", "cannot read wallpaper: $e")
         0
     }
 }

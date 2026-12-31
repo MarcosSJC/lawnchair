@@ -177,17 +177,20 @@ public class ForkSelection {
             int screenId = -1;
             for (; page < order.size(); page++) {
                 screenId = order.get((start + page) % order.size());
-                CellLayout candidate = workspace.getScreenWithId(screenId);
+                // Negative ids are temporary pages (the empty page at the end): never save there.
+                CellLayout candidate = screenId < 0 ? null : workspace.getScreenWithId(screenId);
                 if (candidate != null && candidate.findCellForSpan(cell, 1, 1)) {
                     layout = candidate;
                     break;
                 }
             }
             if (layout == null) break;
-            launcher.getModelWriter().moveItemInDatabase(item, CONTAINER_DESKTOP, screenId,
-                    cell[0], cell[1]);
+            // Inflate first: an icon that cannot be shown stays in the folder, in memory and in
+            // the database alike.
             View icon = launcher.getItemInflater().inflateItem(item, layout);
             if (icon == null) continue;
+            launcher.getModelWriter().moveItemInDatabase(item, CONTAINER_DESKTOP, screenId,
+                    cell[0], cell[1]);
             workspace.addInScreen(icon, item);
             moved.add(item);
             if (firstScreen < 0) firstScreen = screenId;
@@ -714,12 +717,33 @@ public class ForkSelection {
     }
 
     private void refresh() {
+        if (pruneMissing() && mIds.isEmpty()) {
+            end();
+            return;
+        }
         invalidateIcons(mLauncher.getDragLayer());
         if (mCount != null) {
             int count = mDrawer ? mApps.size() : mIds.size();
             mCount.setText(count == 1 ? "1 selecionado" : count + " selecionados");
         }
         fillActions();
+    }
+
+    /**
+     * Drops marked icons that are gone (removed, uninstalled, dragged out), so the count matches
+     * what the actions will act on. Returns whether any was dropped.
+     */
+    private boolean pruneMissing() {
+        if (!mActive || mDrawer || !mHeld.isEmpty() || mIds.isEmpty()) return false;
+        if (mFolder != null) {
+            java.util.Set<Integer> inFolder = new java.util.HashSet<>();
+            for (ItemInfo info : mFolder.mInfo.getContents()) inFolder.add(info.id);
+            return mIds.removeIf(id -> !inFolder.contains(id));
+        }
+        return mIds.removeIf(id -> {
+            View view = mLauncher.getWorkspace().getViewByItemId(id);
+            return view == null || !(view.getTag() instanceof ItemInfo info) || !canSelect(info);
+        });
     }
 
     private static void invalidateIcons(View view) {

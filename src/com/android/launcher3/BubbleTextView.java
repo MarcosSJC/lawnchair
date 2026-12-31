@@ -1108,7 +1108,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver,
 
     /** Fork: extra height this icon needs for its second label line (0 when not in that mode). */
     public int getForkExtraLineHeight() {
-        if (mDisplay != DISPLAY_WORKSPACE && mDisplay != DISPLAY_FOLDER) {
+        // Open folders keep one label line (see forkUsesLabelMode), so they need no extra room.
+        if (mDisplay != DISPLAY_WORKSPACE) {
             return 0;
         }
         if (PreferenceCacheExtensionsKt.firstCached(pref2.getHomeLabelMode()) != 1) {

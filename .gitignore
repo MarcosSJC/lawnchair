@@ -20,3 +20,6 @@ __pycache__
 .vscode
 .fleet
 lawnWithQuickstep/release
+
+# Prints, logs e bancos de teste (ficam só no PC)
+_rascunho/

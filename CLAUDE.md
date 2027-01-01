@@ -70,8 +70,8 @@ Prints, logs e bancos de teste vão em `_rascunho/` (regra de `C:\Dev\CLAUDE.md`
 - Branch local `16-dev`; envia para `meu` (o fork no GitHub): `git push meu 16-dev:meu-launcher`.
 - **Nunca enviar para `origin`** (Lawnchair oficial). Sem force push sem pedir.
 - O repositório é público: usar a identidade de commit do `CLAUDE.local.md` e conferir o diff antes de enviar.
-- Enviar sem perguntar: há um pedido antigo anotado para isso. A CONFIRMAR se continua valendo; até lá, perguntar.
-- Instalar no celular sem perguntar: também há uma autorização antiga anotada. A CONFIRMAR.
+- Enviar para `meu` sem perguntar: autorizado pelo dono (confirmado em 01/01/2027). Vale só para este projeto.
+- Instalar no celular sem perguntar: autorizado pelo dono (confirmado em 01/01/2027).
 
 ## Pendências conhecidas
 

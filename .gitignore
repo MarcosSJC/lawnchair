@@ -23,3 +23,6 @@ lawnWithQuickstep/release
 
 # Prints, logs e bancos de teste (ficam só no PC)
 _rascunho/
+
+# Manual com dados particulares
+CLAUDE.local.md

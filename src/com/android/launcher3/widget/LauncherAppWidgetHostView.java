@@ -17,11 +17,13 @@
 package com.android.launcher3.widget;
 
 import static com.android.launcher3.Utilities.ATLEAST_Q;
+import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 
 import android.appwidget.AppWidgetProviderInfo;
 import android.content.Context;
 import android.graphics.Rect;
 import android.os.Handler;
+import android.os.Looper;
 import android.os.Parcelable;
 import android.os.SystemClock;
 import android.os.Trace;
@@ -154,6 +156,13 @@ public class LauncherAppWidgetHostView extends BaseLauncherAppWidgetHostView
 
     @Override
     public void updateAppWidget(RemoteViews remoteViews) {
+        // Fork: startListening() entrega as atualizações acumuladas fora da thread principal. Trocar
+        // ali o conteúdo de um widget já na tela falha, e o Android da Samsung deixa a cópia antiga
+        // embaixo da nova para sempre (aparece nos widgets translúcidos).
+        if (mIsAttachedToWindow && Looper.myLooper() != Looper.getMainLooper()) {
+            MAIN_EXECUTOR.execute(() -> updateAppWidget(remoteViews));
+            return;
+        }
         if (mTrackingWidgetUpdate && remoteViews != null) {
             Log.i(TAG, "App widget with id: " + getAppWidgetId() + " loaded");
             if (ATLEAST_Q) {
